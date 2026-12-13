@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{ai-products/fragments/common :: head('AI Products')}"></head>
+<body>
+<header th:replace="~{ai-products/fragments/common :: header('catalog')}"></header>
+<div class="hero">
+    <div class="wrap row">
+        <div><small>SMART HOME COLLECTION</small>
+            <h1>AI Products</h1>
+            <p>Explore connected devices for your home and daily routines.</p>
+        </div>
+        <svg th:replace="~{login :: house}"></svg>
+    </div>
+</div>
+<main class="wrap catalog">
+    <div class="filters panel" th:unless="${products.isEmpty()}">
+        <input type="search" id="search" placeholder="Search products…" aria-label="Search products">
+        <select id="category" aria-label="Filter by category">
+            <option value="">All categories</option>
+            <option th:each="cat : ${categories}" th:text="${cat}"></option>
+        </select>
+        <select id="order" aria-label="Sort products">
+            <option value="default">Featured</option>
+            <option value="low">Price: low to high</option>
+            <option value="high">Price: high to low</option>
+            <option value="name">Name: A–Z</option>
+        </select>
+        <output id="count" th:text="|${products.size()} products|"></output>
+    </div>
+    <div class="panel" th:if="${products.isEmpty()}">
+        <h2>No products yet</h2><p>Explore how the assistant works while the catalog is being prepared.</p>
+        <a th:href="@{/ai-products/presentation}">Open AI presentation →</a>
+    </div>
+    <p id="empty" hidden>No matches. Try a different name or category.</p>
+    <div class="grid">
+        <article class="panel" th:each="p : ${products}" th:attr="data-name=${p.name},data-category=${p.category},data-price=${p.price}">
+            <div th:replace="~{ai-products/fragments/common :: art(${p})}"></div>
+            <small th:text="${p.category}"></small>
+            <h2 th:text="${p.name}"></h2>
+            <p th:text="${p.description}"></p>
+            <div class="row price"><strong th:text="'$' + ${p.price}"></strong>
+                <small th:text="${p.stock > 0} ? 'In stock' : 'Out of stock'"></small></div>
+            <a th:href="@{/ai-products/{id}(id=${p.id})}" th:aria-label="|View ${p.name}|">View details →</a>
+        </article>
+    </div>
+</main>
+<div th:replace="~{ai-products/fragments/common :: chat}"></div>
+<script th:src="@{/js/products.js}"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{ai-products/fragments/common :: head(${product.name})}"></head>
+<body>
+<header th:replace="~{ai-products/fragments/common :: header('details')}"></header>
+<main class="wrap">
+    <article class="panel detail">
+        <div th:replace="~{ai-products/fragments/common :: art(${product})}"></div>
+        <div>
+            <small th:text="${product.category}"></small>
+            <h1 th:text="${product.name}"></h1>
+            <p th:text="${product.description}"></p>
+            <h2 th:text="'$' + ${product.price}"></h2>
+            <p th:text="${product.stock > 0} ? |${product.stock} in stock| : 'Out of stock'"></p>
+            <button id="ask" th:if="${ai.configured()}" th:attr="data-name=${product.name}">Ask about this product</button>
+        </div>
+    </article>
+</main>
+<div th:replace="~{ai-products/fragments/common :: chat}"></div>
+</body>
+</html>

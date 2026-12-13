@@ -1,0 +1,68 @@
+# IdeaHome AI
+
+IdeaHome is a Spring Boot application for browsing smart home products, comparing devices with a Qwen assistant, and managing an employee directory. An interactive presentation explains how the application selects products and builds a reply.
+
+The catalog, presentation and employee directory work without an AI account.
+
+## Explore the workspace
+
+| Page | What you can do |
+| --- | --- |
+| [Workspace](http://localhost:8080/home) | Choose a module after signing in |
+| [Employee directory](http://localhost:8080/employee) | Search, create, edit and delete employee profiles with optional photos |
+| [AI Products](http://localhost:8080/ai-products) | Search by keyword, filter by category, sort by price and view stock |
+| [AI presentation](http://localhost:8080/ai-products/presentation) | Explore 19 slides with arrow keys, a topic selector and full-screen mode |
+
+The separate Smart Home device control module is planned. The catalog does not control physical devices or process orders.
+
+## Run locally
+
+Use JDK 25, Maven 3.9 and a dedicated MySQL or PostgreSQL database. Hibernate updates the schema at startup. Use an empty development database for the first run.
+
+1. Open the project in IntelliJ IDEA as a Maven project, or use a terminal in the project root.
+2. Define the following environment variables in your run configuration or shell. Keep real values out of version control.
+
+| Variable | Value |
+| --- | --- |
+| `SPRING_DATASOURCE_URL` | `jdbc:mysql://localhost:3306/ideahome` or `jdbc:postgresql://localhost:5432/ideahome` |
+| `SPRING_DATASOURCE_USERNAME` | Database user with permission to update the development schema |
+| `SPRING_DATASOURCE_PASSWORD` | Database password |
+| `ECOMMERCE_APP_JWTSECRET` | A private Base64 secret for HS512, generated from at least 64 random bytes |
+| `PRODUCTS_SEED` | Optional. Set to `true` for one startup to populate an empty catalog with 15 sample items |
+
+3. Create the local photo directory and start the application.
+
+```bash
+mkdir -p uploads/images
+mvn spring-boot:run
+```
+
+Alternatively, run `com.example.demo.JavaDemoApplication` in IntelliJ with the project root as the working directory.
+
+4. Open [Sign in](http://localhost:8080/login). Use an enabled database account with a BCrypt password hash and a linked `ROLE_USER` or `ROLE_ADMIN` role. On a new database, provision that account in `users`, `roles` and `user_roles` after schema creation. The product initializer does not create login accounts.
+
+## Optional Qwen assistant
+
+Set `AI_ENABLED=true`, `DASHSCOPE_BASE_URL` and `DASHSCOPE_API_KEY` on the server. The default model is `qwen-plus`. See [AI Products setup and API reference](AI_PRODUCTS.md) for endpoint configuration, request limits and session behavior.
+
+Try asking “Compare thermostats”, then “Which one is cheaper?” The search service scores catalog words and category matches. It passes a shortlist and recent conversation turns to the configured cloud provider. Check the linked product records for current prices. Avoid entering sensitive information in chat.
+
+## Build and test
+
+```bash
+mvn verify
+java -jar target/java-demo-0.0.1-SNAPSHOT.jar
+```
+
+The tests use in-memory H2 databases, Spring MockMvc and simulated AI responses. They require no live cloud credentials. Running the JAR requires the application environment variables above.
+
+## Project layout
+
+| Directory | Contents |
+| --- | --- |
+| `src/main/java/com/example/demo` | Spring MVC controllers, Spring Security, Hibernate entities, repositories and services |
+| `src/main/resources/templates` | English Thymeleaf pages and shared fragments |
+| `src/main/resources/static` | JavaScript, CSS, product photos and slide illustrations |
+| `src/test/java` | Persistence, catalog, chat and provider tests |
+
+Employee uploads, logs, IDE settings and build outputs are excluded from Git. Uploaded images are served publicly by the current application configuration. Use synthetic employee data for demos.

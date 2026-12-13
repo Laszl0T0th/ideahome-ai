@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in · IdeaHome</title>
+    <style>
+        * { box-sizing: border-box }
+        body { margin: 0; background: #edf3f5; color: #102d39; font: 16px/1.5 system-ui, sans-serif }
+        main { display: grid; grid-template-columns: 1.06fr 1fr; max-width: 1120px; margin: auto;
+            background: white; border-radius: 28px; overflow: hidden; box-shadow: 0 24px 80px #1637441a }
+        body { display: grid; align-items: center; min-height: 100svh; padding: 4vw }
+        main { width: 100% }
+        aside { padding: 44px 10%; color: white; background: radial-gradient(ellipse at 65% 44%, #18545d, #0d2637 68%) }
+        .brand { display: flex; gap: 11px; align-items: center; font-size: 23px; font-weight: 700; letter-spacing: -.8px }
+        .brand svg { color: #71efd0 }
+        h1, h2 { letter-spacing: -.045em; line-height: 1.14; margin: 0 }
+        h2 { margin-top: 38px; font-size: clamp(32px, 3.4vw, 46px) }
+        h2 span { color: #80ecd1 }
+        .house { display: block; width: 100%; max-height: 240px; margin: 12px auto }
+        ul { list-style: none; padding: 0; margin: 0 }
+        li { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            border-top: 1px solid #ffffff26; padding: 13px 0; font-size: 15px; font-weight: 500 }
+        small { color: #ccdae4; font-size: 12px; border-radius: 20px; padding: 4px 11px; background: #ffffff10 }
+        .active { color: #8af4d4; background: #47deb322 }
+        section { align-self: center; padding: 56px 13% }
+        h1 { font-size: clamp(30px, 3vw, 40px) }
+        p { margin: 12px 0 32px; color: #556978 }
+        label { display: block; font-size: 14px; font-weight: 600; margin: 20px 0 7px }
+        button, input { font: inherit; border-radius: 12px }
+        input { width: 100%; height: 52px; border: 1px solid #bdccd2; padding: 0 15px; color: inherit }
+        :focus-visible { outline: 3px solid #27ab99; outline-offset: 2px }
+        .password { position: relative }
+        #password { padding-right: 54px }
+        button { cursor: pointer; border: 0 }
+        #toggle { position: absolute; right: 4px; top: 4px; width: 44px; height: 44px; background: transparent; color: #446270 }
+        #toggle svg { vertical-align: middle }
+        #toggle[aria-pressed=false] line { display: none }
+        button[type=submit] { width: 100%; margin-top: 30px; padding: 15px; background: #006e62; color: white; font-weight: 650 }
+        button[type=submit]:hover { background: #00574f }
+        .notice { margin: 16px 0; padding: 12px; font-size: 14px; border-radius: 10px; background: #e6faf2; color: #07554a }
+        .error { color: #952631; background: #fff0ef }
+        @media (max-width: 800px) {
+            body { padding: 16px }
+            main { grid-template-columns: 1fr; max-width: 490px; border-radius: 20px }
+            aside { display: contents }
+            .brand, ul { background: #0d2939; padding: 20px 7%; color: white }
+            h2, .house { display: none }
+            section { padding: 36px 7% }
+            ul { order: 2; padding-block: 10px }
+            li:first-child { border: none }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <aside>
+        <div class="brand" th:fragment="brand">
+            <svg width="34" height="34" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 14 16 3l13 11v14H3Z M12 28V17h8v11"/>
+            </svg>
+            IdeaHome
+        </div>
+        <h2>Smart Home &amp; AI<br><span>in one place</span></h2>
+        <svg th:fragment="house" class="house" viewBox="0 0 440 240" fill="none" stroke-linejoin="round" aria-hidden="true">
+            <defs>
+                <linearGradient id="wall" x2="0" y2="1">
+                    <stop stop-color="#aaf9e3"/><stop offset="1" stop-color="#46a79f"/>
+                </linearGradient>
+                <g id="node">
+                    <circle r="16" fill="#75ffe1" opacity=".12"/>
+                    <circle r="6" stroke="#bffff0" stroke-width="2" fill="#0d8177"/>
+                </g>
+            </defs>
+            <path d="M12 144 218 49l210 95-210 92Z" fill="#235865" stroke="#479798"/>
+            <path d="M31 144 218 59l190 85-190 82Z" fill="#133846" stroke="#4b868a"/>
+            <path d="M119 154v-67l54-62 55 105v71Z" fill="url(#wall)"/>
+            <path d="M228 130 327 87v70l-99 44Z" fill="#38978f"/>
+            <path d="M103 94 172 15l65 118-11 5-56-101-57 64Z" fill="#c8fff0"/>
+            <path d="M172 15 272 1l66 88-101 44Z" fill="#176073" stroke="#86e9dc"/>
+            <path d="m198 28 68-12 42 59-67 24Z" fill="#10364c" stroke="#60c4c7"/>
+            <path d="m221 24 42 67m-19-71 41 63m-65-20 67-18" stroke="#60c4c7"/>
+            <path d="M145 165v-55l27 12v55M188 133v-23l22 11v22ZM249 143l56-25v31l-56 25Z" fill="#113545" stroke="#bcffee"/>
+            <path d="M277 130v32M146 166l-46 21 27 12 46-22" stroke="#b4eee3"/>
+            <path d="M56 83v42l65 27m257-98v45l-53 24m11 75-42-18-32 14" stroke="#75ffe1" stroke-dasharray="4 4"/>
+            <use href="#node" x="56" y="83"/><use href="#node" x="378" y="54"/><use href="#node" x="336" y="198"/>
+            <path d="M152 81q18-15 36 0m-30 7q12-10 24 0m-16 7q4-4 8 0" stroke="#115061" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+        <ul aria-label="Modules">
+            <li th:each="module : ${modules}">
+                <span th:text="${module.name}">Employee Directory</span>
+                <small th:classappend="${module.available} ? 'active'"
+                       th:text="${module.available} ? 'Available' : 'Planned'">Available</small>
+            </li>
+        </ul>
+    </aside>
+    <section>
+        <h1>Sign in</h1>
+        <p>Enter your credentials to access IdeaHome.</p>
+        <div th:if="${param.error}" class="notice error" role="alert">Incorrect username or password. Please try again.</div>
+        <div th:if="${param.logout}" class="notice" role="status">You have signed out.</div>
+        <div th:if="${param.expired}" class="notice" role="status">Your session has expired. Please sign in again.</div>
+        <form th:action="@{/login}" method="post">
+            <label for="username">Username</label>
+            <input id="username" name="username" autocomplete="username" required>
+            <label for="password">Password</label>
+            <div class="password">
+                <input type="password" id="password" name="password" autocomplete="current-password" required>
+                <button type="button" id="toggle" aria-label="Show password" aria-pressed="false" hidden>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                        <line x1="3" y1="3" x2="21" y2="21"/>
+                    </svg>
+                </button>
+            </div>
+            <button type="submit">Sign in &nbsp; →</button>
+        </form>
+    </section>
+</main>
+<script>
+    const toggle = document.getElementById('toggle');
+    const password = document.getElementById('password');
+    toggle.hidden = false;
+    toggle.addEventListener('click', () => {
+        const show = password.type === 'password';
+        password.type = show ? 'text' : 'password';
+        toggle.setAttribute('aria-pressed', String(show));
+    });
+</script>
+</body>
+</html>

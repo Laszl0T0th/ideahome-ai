@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{ai-products/fragments/common :: head('AI presentation')}"></head>
+<body>
+<header th:replace="~{ai-products/fragments/common :: header('slides')}"></header>
+<main class="wrap deck" id="deck">
+    <div class="row tools">
+        <select id="topics" aria-label="Jump to slide"></select>
+        <button id="theme" aria-pressed="false">Light mode</button>
+        <button id="fullscreen">Full screen</button>
+    </div>
+    <progress max="19" value="1" aria-label="Presentation progress"></progress>
+    <div id="slides">
+        <section>
+            <img class="slide-art" th:src="@{/images/hero.jpeg}" alt="" loading="lazy">
+            <h1>Qwen &amp; Alibaba Cloud</h1>
+            <p>How does a catalog of connected devices become a conversation?</p>
+            <div class="flow"><span>Ask a question</span><span>Find products</span><span>Generate a reply</span></div>
+            <button class="demo">Try the product assistant ↗</button>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/intro.jpeg}" alt="" loading="lazy">
+            <h1>What is Qwen?</h1>
+            <p>Qwen is a family of AI models from Alibaba. This application uses a text model to turn product facts into answers.</p>
+            <div class="flow"><span>Language</span><span>Vision</span><span>Code</span><span>Audio</span></div>
+            <p>Different models support different inputs. The chat here accepts text.</p>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/timeline.jpeg}" alt="" loading="lazy">
+            <h1>Qwen evolution</h1>
+            <div class="flow"><span>2023 · First releases</span><span>2024 · Qwen2 and Qwen2.5</span><span>2025 · Qwen3</span></div>
+            <p>Later generations expanded multilingual capabilities, coding, and reasoning options. A hosted model name can point to a changing version.</p>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/terms.jpeg}" alt="" loading="lazy">
+            <h1>Key AI concepts</h1>
+            <dl><dt>Token</dt><dd>A unit of text, sometimes just part of a word.</dd>
+                <dt>Transformer</dt><dd>The neural network architecture behind many language models.</dd>
+                <dt>Attention</dt><dd>Weights the relationships between tokens in context.</dd>
+                <dt>Mixture of experts</dt><dd>Routes each token through a subset of specialized networks.</dd></dl>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/llm.jpeg}" alt="" loading="lazy">
+            <h1>How a language model works</h1>
+            <p>“Which lamp costs less?” becomes a sequence of tokens.</p>
+            <div class="flow"><span>Tokenize</span><span>Process context</span><span>Predict next token</span><span>Repeat</span></div>
+            <p>The model needs the current price list in its context to make a useful comparison.</p>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/features.jpeg}" alt="" loading="lazy">
+            <h1>Qwen features</h1>
+            <p>Compare products, summarize descriptions or answer in the language of a question.</p>
+            <div class="flow"><span>English · Compare lamps</span><span>German · Lamp comparisons</span><span>Hungarian · Lighting questions</span></div>
+            <p>Retrieval vocabulary also matters. The catalog search recognizes only configured terms and product text.</p>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/areas.jpeg}" alt="" loading="lazy">
+            <h1>Model families</h1>
+            <dl><dt>Text</dt><dd>Product questions and comparisons in this demo.</dd>
+                <dt>Qwen-VL</dt><dd>Visual tasks such as reading a device label or interpreting a diagram.</dd>
+                <dt>Qwen-Omni</dt><dd>Multimodal interaction involving text, images and audio.</dd></dl>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/rag.jpeg}" alt="" loading="lazy">
+            <h1>Retrieval-augmented generation</h1>
+            <p>Before asking the model, IdeaHome looks for matching records in the catalog.</p>
+            <div class="flow"><span>“Compare thermostats”</span><span>Rank product matches</span><span>Send facts to Qwen</span></div>
+            <p>The selected records include prices and stock. The links under an answer come directly from the catalog.</p>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/embedding.jpeg}" alt="" loading="lazy">
+            <h1>Embeddings and fine-tuning</h1>
+            <dl><dt>Embeddings</dt><dd>Vectors can retrieve related meanings even when the wording differs.</dd>
+                <dt>Fine-tuning</dt><dd>Additional training changes a model’s behavior. LoRA can train a smaller set of adapter weights.</dd>
+                <dt>Today</dt><dd>IdeaHome uses word matches, synonyms and category scores. It has no vector index or custom training.</dd></dl>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/cloud.jpeg}" alt="" loading="lazy">
+            <h1>Alibaba Cloud</h1>
+            <p>The Spring application calls a configured Model Studio endpoint. Alibaba Cloud runs the model and returns a completion.</p>
+            <div class="flow"><span>Browser</span><span>Spring service</span><span>DashScope API</span><span>Qwen</span></div>
+            <p>The catalog and slides work with the cloud connection disabled.</p>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/comparison.jpeg}" alt="" loading="lazy">
+            <h1>Comparing AI models</h1>
+            <p>Evaluate Qwen, GPT, Gemini or Llama using the same catalog and the same set of questions.</p>
+            <div class="flow"><span>Price accuracy</span><span>Languages</span><span>Latency</span><span>Cost per answer</span></div>
+            <p>Include a question about a missing specification. A useful assistant should acknowledge the gap.</p>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/costs.jpeg}" alt="" loading="lazy">
+            <h1>Costs and scalability</h1>
+            <p>Sending a few relevant items limits the size of the model request. Short histories and capped answers also reduce token use.</p>
+            <p>As the catalog grows, move filtering into indexed queries and measure response time before adding a cache.</p>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/conclusion.jpeg}" alt="" loading="lazy">
+            <h1>What makes an answer useful?</h1>
+            <p>Accurate product data, a relevant shortlist and an answer the shopper can verify.</p>
+            <div class="flow"><span>Check the price</span><span>Verify the stock</span><span>Open the product page</span></div>
+            <button class="demo">Try a comparison ↗</button>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/architecture.jpeg}" alt="" loading="lazy">
+            <h1>System architecture</h1>
+            <p>Choose a layer to inspect its role.</p>
+            <details open><summary>01 · Browser and Spring MVC</summary>Thymeleaf renders the catalog. JavaScript posts the question to the chat endpoint.</details>
+            <details><summary>02 · Product retrieval</summary>Hibernate reads the catalog. The search service ranks the matches using the current question.</details>
+            <details><summary>03 · Model provider</summary>The provider sends a limited history and product context to Qwen. Another provider can implement the same Java interface.</details>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/request.jpeg}" alt="" loading="lazy">
+            <h1>Request pipeline</h1>
+            <div class="flow"><span>Validate</span><span>Retrieve</span><span>Generate</span><span>Remember</span></div>
+            <p>Ask “Compare smart lamps”, then “Which one is cheaper?” The second question can reuse product IDs from this session.</p>
+            <p>With no relevant products, the application answers locally and skips the cloud call.</p>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/metrics.jpeg}" alt="" loading="lazy">
+            <h1>System metrics</h1>
+            <div class="flow">
+                <span th:text="|${count} products|"></span>
+                <span th:text="${ai.model()}"></span>
+                <span th:text="${ai.configured()} ? 'Cloud configured' : 'Cloud disabled or unconfigured'"></span>
+            </div>
+            <p>Snapshot at page load. Configuration status does not measure provider availability or response quality.</p>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/error.jpeg}" alt="" loading="lazy">
+            <h1>Error handling</h1>
+            <dl><dt>No match</dt><dd>Suggest a name or category without sending the question to the provider.</dd>
+                <dt>Rate limit</dt><dd>Pause before sending another question.</dd>
+                <dt>Provider error</dt><dd>Show a retry message and leave the product catalog available.</dd></dl>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/security.jpeg}" alt="" loading="lazy">
+            <h1>Privacy and access</h1>
+            <p>The API key stays on the server. Cloud requests include the question, recent conversation and selected product facts.</p>
+            <p>Chat history belongs to the current session. Clearing it removes the local context. Avoid entering personal or confidential information.</p>
+        </section>
+        <section>
+            <img class="slide-art" th:src="@{/images/future.jpeg}" alt="" loading="lazy">
+            <h1>Future development</h1>
+            <div class="flow"><span>Voice search</span><span>Vector retrieval</span><span>Model evaluation</span></div>
+            <p>Start with a repeatable test set, then measure whether new retrieval methods improve recommendations.</p>
+            <a th:href="@{/ai-products}">Explore the catalog →</a>
+        </section>
+    </div>
+    <div class="row controls">
+        <button id="previous">← Previous</button><output id="number"></output><button id="next">Next →</button>
+    </div>
+</main>
+<div th:replace="~{ai-products/fragments/common :: chat}"></div>
+<script th:src="@{/js/presentation.js}"></script>
+</body>
+</html>

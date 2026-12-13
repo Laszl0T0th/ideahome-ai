@@ -1,0 +1,35 @@
+# Maven
+target/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+
+# Eclipse
+.classpath
+.project
+.settings/
+
+# Logs
+*.log
+logs/
+
+# Uploaded employee images
+uploads/
+
+# Environment variables
+.env
+.env.*
+
+# Local configuration
+application-local.properties
+application-secret.properties
+
+# AI tools and credentials
+.aws/
+.codex/
+.agents/
+
+# Operating system
+.DS_Store
+Thumbs.db

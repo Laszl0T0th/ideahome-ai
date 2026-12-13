@@ -1,0 +1,53 @@
+package com.example.demo.service.ai;
+
+import com.example.demo.config.AIProperties;
+import com.example.demo.dto.ChatResponse;
+import com.example.demo.service.ProductService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class AIChatService {
+    private final AIProperties settings;
+    private final ProductService products;
+    private final AIProductGuardService guard;
+    private final ProductSearchService search;
+    private final ConversationService conversations;
+    private final AIProvider provider;
+
+    @Async
+    public CompletableFuture<ChatResponse> ask(String question, ConversationService.Conversation conversation) {
+        if (!provider.configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        conversation.begin(settings.getRequestsPerMinute());
+        try {
+            if (!guard.allowed(question)) {
+                return reply("Please ask about products in this catalog.");
+            }
+            var relevant = search.find(question, products.getProducts(), conversation.ids());
+            if (relevant.isEmpty()) return reply("No matching products. Try a product name or category.");
+            String answer;
+            try {
+                answer = provider.getCompletion(question, relevant, conversation.history());
+            } catch (RuntimeException ex) {
+                log.warn("AI provider failed ({})", ex.getClass().getSimpleName());
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
+            }
+            conversations.remember(conversation, question, answer, relevant);
+            return CompletableFuture.completedFuture(new ChatResponse(answer, provider.model(), relevant));
+        } finally {
+            conversation.finish();
+        }
+    }
+
+    private CompletableFuture<ChatResponse> reply(String text) {
+        return CompletableFuture.completedFuture(new ChatResponse(text, provider.model(), List.of()));
+    }
+}

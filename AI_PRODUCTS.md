@@ -1,0 +1,68 @@
+# IdeaHome AI Products
+
+Sign in as a USER or ADMIN and open **AI Products** from the workspace.
+The catalog lives at `/ai-products`, with product pages at `/ai-products/{id}`.
+The 19-slide presentation at `/ai-products/presentation` supports arrow keys,
+a slide selector, direct links such as `#slide-8`, and full screen where available.
+
+## Catalog
+
+The application uses the existing Spring datasource. Hibernate maps the
+`demo_products` table with an identity id, name, description, price (USD),
+category, stock and image_url. The existing Hibernate schema update setting
+can create the table on startup. Back up existing data before changing schemas.
+An encrypted legacy catalog must be migrated to plaintext separately.
+
+For the supplied 15 sample products, set `PRODUCTS_SEED=true` for one startup
+with an empty table. Run a single application instance during initialization.
+Remove the variable afterward. The initializer skips any nonempty catalog.
+The sample descriptions, prices and stock illustrate the demo only.
+
+The 15 product photos, 19 slide illustrations and Alibaba Cloud logo are
+bundled in `src/main/resources/static/images/`. Rebuild after changing files.
+Category icons are used when photos are missing.
+
+## Optional Qwen integration
+
+The catalog and slides work offline. Set these environment variables in the
+IntelliJ run configuration or the server environment to enable chat.
+
+| Variable | Value |
+| --- | --- |
+| AI_ENABLED | true |
+| DASHSCOPE_BASE_URL | Your Model Studio workspace HTTPS base URL, including /compatible-mode/v1 |
+| DASHSCOPE_API_KEY | A key for the corresponding workspace and region |
+| DASHSCOPE_MODEL | Optional, defaults to qwen-plus |
+
+The server adds `/chat/completions` to the base URL. Keep the key out of
+source control. Check the [Alibaba Cloud endpoint guide](https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope)
+for your region. Restart after changing environment variables. A configured
+status does not confirm valid credentials. Cloud requests may incur charges.
+
+The server sends the current message, recent turns and selected product facts
+to the configured endpoint. It keeps at most 4,000 characters of complete
+turns in the HTTP session. Clearing the chat removes local history and product
+references. It does not reset the session rate limit or delete provider logs.
+The default is 12 requests per minute per session and one in-flight request.
+The search ranks whole words from the catalog and recognizes category
+synonyms. Product matches require 15 points. Explicit name matches and
+category intent receive extra weight. Mismatched categories lose points.
+Price filters and follow-up references can also retrieve products. Adjust
+`app.ai.max-products` to change the default shortlist of two. No embeddings
+are used.
+Keyword filtering is heuristic. Confirm recommendations against product pages.
+
+## API
+
+All endpoints require a signed-in USER or ADMIN. POST and DELETE require
+Spring Security's CSRF token. The supplied chat client sends the token header.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | /api/ai/status | Configuration state and model |
+| POST | /api/ai/chat | JSON body `{"message":"Compare thermostats"}`, up to 1,000 characters |
+| GET | /api/ai/chat/history | Recent successful turns for this session |
+| DELETE | /api/ai/chat/history | Clear local conversation |
+
+Run `mvn verify` with Java 25. Integration tests use in-memory H2 and test
+providers. No cloud key or live catalog is required.
