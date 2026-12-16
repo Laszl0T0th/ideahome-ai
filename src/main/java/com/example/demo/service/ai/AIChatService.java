@@ -36,6 +36,9 @@ public class AIChatService {
             String answer;
             try {
                 answer = provider.getCompletion(question, relevant, conversation.history());
+            } catch (AIProviderFailure failure) {
+                log.warn("{}", failure.getMessage());
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
             } catch (RuntimeException ex) {
                 log.warn("AI provider failed ({})", ex.getClass().getSimpleName());
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);

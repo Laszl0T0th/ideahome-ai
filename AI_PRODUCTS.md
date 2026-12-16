@@ -34,6 +34,18 @@ IntelliJ run configuration or the server environment to enable chat.
 | DASHSCOPE_API_KEY | A key for the corresponding workspace and region |
 | DASHSCOPE_MODEL | Optional, defaults to qwen-plus |
 
+Spring Boot 4.2 uses Spring AI 2.1 through the Maven BOM. `QwenConfiguration`
+creates a `ChatClient` backed by `OpenAiChatModel` for DashScope's
+OpenAI-compatible endpoint only when chat is enabled, the key is present
+and the base URL uses HTTPS with a path. Omit credentials, query parameters
+and fragments from the URL. Invalid endpoints, keys containing spaces or
+control characters, and timeouts outside 1–2,147,483,647 milliseconds
+leave chat offline. The default timeout is 20 seconds (`app.ai.timeout`).
+Each request allows up to 500 output tokens. SDK retries are disabled.
+To switch providers, supply another `AIProvider` bean
+in place of the Qwen adapter. Product selection, session history and limits
+remain in the application.
+
 The server adds `/chat/completions` to the base URL. Keep the key out of
 source control. Check the [Alibaba Cloud endpoint guide](https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope)
 for your region. Restart after changing environment variables. A configured
@@ -65,4 +77,5 @@ Spring Security's CSRF token. The supplied chat client sends the token header.
 | DELETE | /api/ai/chat/history | Clear local conversation |
 
 Run `mvn verify` with Java 25. Integration tests use in-memory H2 and test
-providers. No cloud key or live catalog is required.
+providers. The Qwen adapter tests bind a temporary HTTP server to
+`127.0.0.1` and exercise the Spring AI client. No cloud key or live catalog is required.

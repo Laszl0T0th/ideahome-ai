@@ -43,7 +43,7 @@ Alternatively, run `com.example.demo.JavaDemoApplication` in IntelliJ with the p
 
 ## Optional Qwen assistant
 
-Set `AI_ENABLED=true`, `DASHSCOPE_BASE_URL` and `DASHSCOPE_API_KEY` on the server. The default model is `qwen-plus`. See [AI Products setup and API reference](AI_PRODUCTS.md) for endpoint configuration, request limits and session behavior.
+Set `AI_ENABLED=true`, `DASHSCOPE_BASE_URL` and `DASHSCOPE_API_KEY` on the server. Spring AI’s `ChatClient` calls DashScope with `qwen-plus` by default. See [AI Products setup and API reference](AI_PRODUCTS.md) for endpoint configuration, request limits and session behavior.
 
 Try asking “Compare thermostats”, then “Which one is cheaper?” The search service scores catalog words and category matches. It passes a shortlist and recent conversation turns to the configured cloud provider. Check the linked product records for current prices. Avoid entering sensitive information in chat.
 
