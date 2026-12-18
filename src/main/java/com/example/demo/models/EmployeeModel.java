@@ -35,7 +35,8 @@ public class EmployeeModel {
 		ID = iD;
 	}
 
-	@NotEmpty(message = "The First Name is required")
+	@Size(max = 255, message = "Use at most 255 characters")
+	@NotBlank(message = "The First Name is required")
 	public String getFirstName() {
 		return FirstName;
 	}
@@ -44,7 +45,8 @@ public class EmployeeModel {
 		FirstName = firstName;
 	}
 
-	@NotEmpty(message = "The Last Name is required")
+	@Size(max = 255, message = "Use at most 255 characters")
+	@NotBlank(message = "The Last Name is required")
 	public String getLastName() {
 		return LastName;
 	}
@@ -53,7 +55,8 @@ public class EmployeeModel {
 		LastName = lastName;
 	}
 
-	@NotEmpty(message = "The Address is required")
+	@Size(max = 255, message = "Use at most 255 characters")
+	@NotBlank(message = "The Address is required")
 	public String getAddress() {
 		return Address;
 	}

@@ -5,13 +5,16 @@ import jakarta.validation.constraints.*;
 
 public class EmployeeModelCreate {
 
-	@NotEmpty(message = "The First Name is required")
+	@Size(max = 255, message = "Use at most 255 characters")
+	@NotBlank(message = "The First Name is required")
 	private String firstName;
 
-	@NotEmpty(message = "The Last Name is required")
+	@Size(max = 255, message = "Use at most 255 characters")
+	@NotBlank(message = "The Last Name is required")
 	private String lastName;
 
-	@NotEmpty(message = "The Address is required")
+	@Size(max = 255, message = "Use at most 255 characters")
+	@NotBlank(message = "The Address is required")
 	private String address;
 
     @Column(name = "image_url", length = 255)

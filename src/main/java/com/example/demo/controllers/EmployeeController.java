@@ -1,193 +1,148 @@
 package com.example.demo.controllers;
 
-import java.io.File;
-import java.io.IOException;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.example.demo.models.EmployeeModel;
+import com.example.demo.models.EmployeeModelCreate;
+import com.example.demo.service.EmployeePhotoStorage;
+import com.example.demo.service.EmployeePhotoStorage.PreparedPhoto;
+import com.example.demo.service.EmployeeService;
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import com.example.demo.models.EmployeeModel;
-import com.example.demo.models.EmployeeModelCreate;
-import com.example.demo.service.EmployeeService;
-
-import jakarta.validation.Valid;
-
+import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 @Controller
 @RequestMapping("/employee")
+@RequiredArgsConstructor
+@Slf4j
 public class EmployeeController {
+    private final EmployeeService employeeService;
+    private final EmployeePhotoStorage photos;
 
-	private static final Logger logger = LoggerFactory.getLogger(EmployeeController.class);
-	
-	@Autowired
-    private EmployeeService employeeService;
+    @InitBinder("employee")
+    void bindEmployee(WebDataBinder binder) {
+        binder.setAllowedFields("ID", "firstName", "lastName", "address");
+    }
 
-    
     @GetMapping({"", "/"})
     public CompletableFuture<String> getEmployee(Model model) {
-        System.out.println("getEmployee call");
-        return employeeService.getEmployeesAsync()
-            .thenApply(emps -> {
-                model.addAttribute("emps", emps); 
-                return "employees/index"; 
-            });
-    }
-   
-    @GetMapping("/create")
-    public CompletableFuture<String> showCreateEmployeeForm(Model model) {
-        System.out.println("showCreateEmployeeForm call");
-        return CompletableFuture.supplyAsync(() -> {
-            model.addAttribute("employee", new EmployeeModelCreate());
-            return "employees/create";
+        return employeeService.getEmployeesAsync().thenApply(employees -> {
+            model.addAttribute("emps", employees);
+            return "employees/index";
         });
     }
-    
-    @PostMapping("/create")
-    public CompletableFuture<String> createEmployee(@RequestParam(value = "image", required = false) MultipartFile file, @Valid @ModelAttribute("employee") EmployeeModelCreate employeeModelCreate, BindingResult bindingResult) {
-        System.out.println("createEmployee call");
-        if (bindingResult.hasErrors()) {
-            return CompletableFuture.completedFuture("employees/create"); 
-        }
-        
-        if (file != null && !file.isEmpty()) {
+
+    @GetMapping("/{id}/photo")
+    public CompletableFuture<ResponseEntity<byte[]>> photo(@PathVariable int id) {
+        return employeeService.getEmployeeByIdAsync(id).thenApply(employee -> {
+            if (employee == null) return ResponseEntity.notFound().build();
             try {
-                String uploadDir = System.getProperty("user.dir") + "/uploads/images/";
-                logger.info("------ Upload Directory: " + uploadDir);
-
-                String originalFilename = file.getOriginalFilename();
-                String uuid = UUID.randomUUID().toString();
-                String newFilename = uuid + "_" + originalFilename; 
-
-                logger.info("------ New Filename: " + newFilename);
-
-                String imagePath = uploadDir + newFilename;
-                File destinationFile = new File(imagePath);
-                file.transferTo(destinationFile);
-                employeeModelCreate.setImageUrl("/images/" + newFilename); 
-
-            } catch (IOException e) {
-                e.printStackTrace();
-                logger.info("------ createProduct: error " + e.getMessage());
-                bindingResult.reject("image.upload", "Could not upload the photo. Please select it again or continue without a photo.");
-                return CompletableFuture.completedFuture("employees/create"); 
+                byte[] image = photos.read(id, employee.getImageUrl());
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                        .contentType(MediaType.IMAGE_PNG).body(image);
+            } catch (IOException unavailable) {
+                return ResponseEntity.notFound().build();
             }
-        }
-        
-        return employeeService.createEmployeeAsync(employeeModelCreate)
-            .thenApply(message -> {
-                return "redirect:/employee"; 
-            })
-            .exceptionally(e -> {
-                e.printStackTrace();
-                bindingResult.reject("employee.save", "Could not save the employee. Please try again.");
-                return "employees/create"; 
-            });
+        });
+    }
+
+    @GetMapping("/create")
+    public CompletableFuture<String> showCreateEmployeeForm(Model model) {
+        model.addAttribute("employee", new EmployeeModelCreate());
+        return CompletableFuture.completedFuture("employees/create");
+    }
+
+    @PostMapping("/create")
+    public CompletableFuture<String> createEmployee(@RequestParam(value = "image", required = false) MultipartFile file,
+            @Valid @ModelAttribute("employee") EmployeeModelCreate input, BindingResult errors) {
+        PreparedPhoto photo = preparePhoto(file, errors);
+        if (errors.hasErrors()) return CompletableFuture.completedFuture("employees/create");
+
+        return employeeService.createEmployeeAsync(input, photo)
+                .thenApply(message -> "redirect:/employee")
+                .exceptionally(failure -> {
+                    logFailure("create", failure);
+                    errors.reject("employee.save", "Could not save the employee. Please try again.");
+                    return "employees/create";
+                });
     }
 
     @GetMapping("/edit")
     public CompletableFuture<String> editEmployeeForm(@RequestParam int id, Model model) {
-        System.out.println("editEmployeeForm call");
-        return employeeService.getEmployeeByIdAsync(id) 
-            .thenApply(emp -> {
-                if (emp == null) {
-                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Employee not found");
-                }
-                model.addAttribute("employee", emp);
-                return "employees/edit"; 
-            });
-    }    
-    
+        return employeeService.getEmployeeByIdAsync(id).thenApply(employee -> {
+            if (employee == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            model.addAttribute("employee", employee);
+            return "employees/edit";
+        });
+    }
+
     @PostMapping("/edit")
     public CompletableFuture<String> updateEmployee(@RequestParam(value = "image", required = false) MultipartFile file,
-    												@Valid @ModelAttribute("employee") EmployeeModel employeeModel, 
-    												BindingResult bindingResult) {
-    	
-        System.out.println("updateEmployee post call");
-        
-        System.out.println("Controller Employee ID: " + employeeModel.getID());
-        System.out.println("Controller First Name: " + employeeModel.getFirstName());
-        System.out.println("Controller Last Name: " + employeeModel.getLastName());
-        System.out.println("Controller Address: " + employeeModel.getAddress());
-        System.out.println("Controller ImageUrl: " + employeeModel.getImageUrl());
-        
-        if (bindingResult.hasErrors()) {
-            return CompletableFuture.completedFuture("employees/edit"); 
+            @Valid @ModelAttribute("employee") EmployeeModel input, BindingResult errors) {
+        if (input.getID() <= 0 || errors.hasFieldErrors("ID")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        
-        return employeeService.getEmployeeByIdAsync(employeeModel.getID())
-                .thenCompose(oldEmployee -> {
-                    String oldImageUrl = oldEmployee.getImageUrl(); 
-                    logger.info("----- oldImageUrl: " + oldImageUrl);
-                    if (file != null && !file.isEmpty()) {
-                        try {
-                            String uploadDir = System.getProperty("user.dir") + "/uploads/images/";
+        PreparedPhoto photo = preparePhoto(file, errors);
+        if (errors.hasErrors()) return redisplayEdit(input);
 
-                            String originalFilename = file.getOriginalFilename();
-                            String uuid = UUID.randomUUID().toString();
-                            String newFilename = uuid + "_" + originalFilename; 
-
-                            String imagePath = uploadDir + newFilename; 
-                            File destinationFile = new File(imagePath);
-                            file.transferTo(destinationFile); 
-                            employeeModel.setImageUrl("/images/" + newFilename); 
-
-                            if (oldImageUrl != null && !oldImageUrl.isEmpty() && !oldImageUrl.equals(employeeModel.getImageUrl())) {
-                                System.out.println("Upload Image");
-                                String oldImagePath = System.getProperty("user.dir") + "/uploads/images/" + oldImageUrl.substring(oldImageUrl.lastIndexOf("/") + 1);
-                                logger.info("----- Path to the image you want to delete: " + oldImagePath);
-                                File oldImageFile = new File(oldImagePath);
-                                if (oldImageFile.exists()) {
-                                    oldImageFile.delete(); 
-                                    logger.info("----- Old image deleted: " + oldImagePath);
-                                } else {
-                                	logger.info("----- The image you want to delete cannot be found: " + oldImagePath);
-                                }
-                            }
-                        } catch (IOException e) {
-                            e.printStackTrace();
-                            bindingResult.reject("image.upload", "Could not upload the photo. Please try again.");
-                            return CompletableFuture.completedFuture("employees/edit"); 
-                        }
-                    } 
-                    else {
-                    	employeeModel.setImageUrl(oldImageUrl);
-                        logger.info("----- file is null or Empty");
-    	            }
-    	           
-                    return employeeService.updateEmployeeAsync(employeeModel)
-                        .thenApply(message -> "redirect:/employee");
-                })
-                .exceptionally(e -> {
-                    logger.error("Could not update employee", e);
-                    bindingResult.reject("employee.update", "Could not save changes. Please try again.");
-                    return "employees/edit";
+        return employeeService.updateEmployeeAsync(input, photo)
+                .thenApply(message -> "redirect:/employee")
+                .exceptionallyCompose(failure -> {
+                    if (failure instanceof EntityNotFoundException || failure.getCause() instanceof EntityNotFoundException) {
+                        throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+                    }
+                    logFailure("update", failure);
+                    errors.reject("employee.update", "Could not save changes. Please try again.");
+                    return redisplayEdit(input);
                 });
     }
 
-
-    @GetMapping("/delete")
-    public CompletableFuture<String> deleteEmployee(@RequestParam int id) {
-        System.out.println("deleteEmployee call");
-        
-        return employeeService.deleteEmployeeAsync(id)
-            .thenApply(v -> {
-                return "redirect:/employee"; 
-            })
-            .exceptionally(e -> {
-                e.printStackTrace();
-                return "redirect:/employee"; 
-            });
+    private CompletableFuture<String> redisplayEdit(EmployeeModel input) {
+        return employeeService.getEmployeeByIdAsync(input.getID()).thenApply(current -> {
+            if (current == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            input.setImageUrl(current.getImageUrl());
+            return "employees/edit";
+        });
     }
 
-    
+    private PreparedPhoto preparePhoto(MultipartFile file, BindingResult errors) {
+        if (errors.hasErrors()) return null;
+        try {
+            return photos.prepare(file);
+        } catch (IOException invalid) {
+            errors.reject("image.upload", "Choose a valid JPEG, PNG, GIF or BMP up to 5 MB and 16 megapixels (maximum side 8192 pixels).");
+            return null;
+        }
+    }
+
+    @PostMapping("/delete")
+    public CompletableFuture<String> deleteEmployee(@RequestParam int id, RedirectAttributes redirect) {
+        return employeeService.deleteEmployeeAsync(id).handle((ignored, failure) -> {
+            if (failure != null) {
+                logFailure("delete", failure);
+                redirect.addFlashAttribute("deleteError", "Could not delete the employee. Refresh and try again.");
+            }
+            return "redirect:/employee";
+        });
+    }
+
+    private void logFailure(String operation, Throwable failure) {
+        Throwable cause = failure instanceof CompletionException ? failure.getCause() : failure;
+        log.warn("Employee {} failed ({})", operation, cause.getClass().getSimpleName());
+    }
 }

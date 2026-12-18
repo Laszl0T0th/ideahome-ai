@@ -69,11 +69,10 @@
     </div>
 </header>
 <main>
-    <form method="post" th:action="${editing} ? @{/employee/edit(id=${employee.ID})} : @{/employee/create}"
+    <form method="post" th:action="${editing} ? @{/employee/edit} : @{/employee/create}"
            th:object="${employee}" enctype="multipart/form-data">
         <th:block th:if="${editing}">
             <input type="hidden" th:field="*{ID}">
-            <input type="hidden" th:field="*{imageUrl}">
         </th:block>
         <aside>
             <h2>Profile photo</h2>
@@ -81,7 +80,7 @@
                 <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
                     <circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>
                 </svg>
-                <img th:if="${hasPhoto}" th:src="@{/uploads{filename}(filename=${employee.imageUrl})}"
+                <img th:if="${hasPhoto}" th:src="@{/employee/{id}/photo(id=${employee.ID})}"
                      alt="Current profile photo" onerror="this.hidden=true">
                 <img id="preview" alt="Selected profile photo" hidden>
             </div>
@@ -100,17 +99,17 @@
             <div class="fields">
                 <div>
                     <label for="firstName">First name</label>
-                    <input type="text" th:field="*{firstName}" required autocomplete="given-name" aria-describedby="firstError">
+                    <input type="text" maxlength="255" th:field="*{firstName}" required autocomplete="given-name" aria-describedby="firstError">
                     <p class="error" id="firstError" th:errors="*{firstName}"></p>
                 </div>
                 <div>
                     <label for="lastName">Last name</label>
-                    <input type="text" th:field="*{lastName}" required autocomplete="family-name" aria-describedby="lastError">
+                    <input type="text" maxlength="255" th:field="*{lastName}" required autocomplete="family-name" aria-describedby="lastError">
                     <p class="error" id="lastError" th:errors="*{lastName}"></p>
                 </div>
                 <div class="wide">
                     <label for="address">Address</label>
-                    <input type="text" th:field="*{address}" required autocomplete="street-address" aria-describedby="addressError">
+                    <input type="text" maxlength="255" th:field="*{address}" required autocomplete="street-address" aria-describedby="addressError">
                     <p class="error" id="addressError" th:errors="*{address}"></p>
                 </div>
             </div>

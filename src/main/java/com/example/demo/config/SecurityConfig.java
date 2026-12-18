@@ -44,7 +44,7 @@ public class SecurityConfig {
         	authorizeHttpRequests
                 .requestMatchers("/employee/**", "/home", "/ai-products/**", "/api/ai/**").hasAnyRole("USER", "ADMIN")
                 .requestMatchers("/login").permitAll() // Allows access to the login page for all users
-                .requestMatchers("/uploads/images/**").permitAll() // Allows access to static resources
+                .requestMatchers("/uploads/**").denyAll()
                 .requestMatchers("/session-id").permitAll() 
                 .anyRequest().authenticated(); // Requires authentication for all other requests
             	})

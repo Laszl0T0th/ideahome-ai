@@ -30,16 +30,28 @@ Use JDK 25, Maven 3.9 and a dedicated MySQL or PostgreSQL database. Hibernate up
 | `ECOMMERCE_APP_JWTSECRET` | A private Base64 secret for HS512, generated from at least 64 random bytes |
 | `PRODUCTS_SEED` | Optional. Set to `true` for one startup to populate an empty catalog with 15 sample items |
 
-3. Create the local photo directory and start the application.
+3. Start the application from the project root. The application creates the employee photo directory on the first upload.
 
 ```bash
-mkdir -p uploads/images
 mvn spring-boot:run
 ```
 
 Alternatively, run `com.example.demo.JavaDemoApplication` in IntelliJ with the project root as the working directory.
 
 4. Open [Sign in](http://localhost:8080/login). Use an enabled database account with a BCrypt password hash and a linked `ROLE_USER` or `ROLE_ADMIN` role. On a new database, provision that account in `users`, `roles` and `user_roles` after schema creation. The product initializer does not create login accounts.
+
+## Employee photos
+
+Sign in with `ROLE_USER` or `ROLE_ADMIN` to view a photo through `GET /employee/{id}/photo`. Direct requests to `/uploads/**` are blocked. Use the employee directory to add or replace a photo. Saving the form without selecting a new file keeps the current photo.
+
+The server accepts JPEG, PNG, GIF and BMP images up to 5 MiB, 16 million pixels and 8,192 pixels per side. It decodes the first frame and saves a PNG up to 1,024 pixels per side under a generated filename. Original filenames and metadata are discarded.
+
+Set `app.employee.upload-root` to a private, persistent directory outside the web root. The default is `uploads` relative to the working directory. Keep both subdirectories out of public web server mappings and back them up with the database.
+
+| Directory | How the application uses it |
+| --- | --- |
+| `employee-photos/` | Stores new photos. The application needs write access here. After a replacement or deletion commits, it removes the previous managed photo if no other employee references it. Failed file deletions are retried in memory every minute while the application runs. |
+| `images/` | Reads existing photos without moving, rewriting or deleting them. The same format and size limits apply when displaying them. If you change the upload root, keep this directory available under the new root. |
 
 ## Optional Qwen assistant
 
@@ -65,4 +77,4 @@ The tests use in-memory H2 databases, Spring MockMvc and simulated AI responses.
 | `src/main/resources/static` | JavaScript, CSS, product photos and slide illustrations |
 | `src/test/java` | Persistence, catalog, chat and provider tests |
 
-Employee uploads, logs, IDE settings and build outputs are excluded from Git. Uploaded images are served publicly by the current application configuration. Use synthetic employee data for demos.
+The default `uploads/` directory, logs, IDE settings and build outputs are excluded from Git. Keep custom upload directories outside the repository. Use synthetic employee data for demos.
