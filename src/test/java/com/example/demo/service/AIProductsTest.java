@@ -83,6 +83,23 @@ class AIProductsTest {
     }
 
     @Test
+    void priceQueriesOnSeededCatalog() {
+        var items = service.getProducts();
+        for (String question : List.of("What is the cheapest product?", "Melyik a legolcsóbb termék?",
+                "Products under $1,000", "Find products under $100")) {
+            assertThat(search.find(question, items, List.of())).as(question)
+                    .extracting(ProductDto::name).containsExactly("Wyze Cam", "Philips Hue Smart Lamp");
+        }
+        assertThat(search.find("Melyik a legdrágább termék?", items, List.of()))
+                .extracting(ProductDto::name).containsExactly("Roborock S7", "Philips SmartSleep");
+        assertThat(search.find("Which speakers are under $100?", items, List.of())).isEmpty();
+        for (String question : List.of("Cheapest speaker", "Legolcsóbb hangszóró", "Günstigster Lautsprecher")) {
+            assertThat(search.find(question, items, List.of())).as(question)
+                    .extracting(ProductDto::name).containsExactly("Sonos One");
+        }
+    }
+
+    @Test
     void recognizesIntentAndAvoidsIncidentalMatches() {
         var items = service.getProducts();
         assertThat(search.find("Wie kann ich Energiesparen?", items, List.of()))

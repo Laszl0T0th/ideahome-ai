@@ -58,8 +58,20 @@ public class ProductSearchService {
         }
     }
 
+    private static final Pattern CHEAPEST = Pattern.compile(
+            "(?U)\\b(cheapest|least expensive|lowest pric(?:e|ed)|legolcs[oó]bb(?:ak)?|(?:günstig|billig)ste[nrsm]?)\\b");
+    private static final Pattern MOST_EXPENSIVE = Pattern.compile(
+            "(?U)\\b(most expensive|priciest|highest pric(?:e|ed)|legdr[aá]g[aá]bb(?:ak)?|teuerste[nrsm]?)\\b");
+    private static final Set<String> PRODUCT_NOUNS = tokens("product products produkt produkte gerät geräte termék termékek");
+    private static final String AMOUNT = "\\d(?:[\\d.,'’\\h]*\\d)?";
     private static final Pattern BUDGET = Pattern.compile(
-            "(?iu)\\b(under|below|less than|up to|unter|max|bis)\\s*\\$?\\s*(\\d+(?:[.,]\\d{1,2})?)");
+            "(?iu)\\b(?<prefix>under|below|less than|up to|unter|max(?:imum)?|bis|legfeljebb|kevesebb mint)"
+            + "\\.?\\h*(?:\\$|USD)?\\h*(?<after>" + AMOUNT + ")"
+            + "|\\b(?<before>" + AMOUNT + ")\\h*(?:\\$|USD|dollár)?\\h*-?(?<suffix>alatt|alatti|ig)\\b");
+    private static final Set<String> INCLUSIVE = Set.of("max", "maximum", "bis", "up to", "legfeljebb", "ig");
+    private static final Pattern MONEY = Pattern.compile(
+            "(?<whole>\\d+|\\d{1,3}(?<group>[., '])\\d{3}(?:\\k<group>\\d{3})*)"
+            + "(?:(?<point>[.,])(?<fraction>\\d{1,2}))?");
     private static final Pattern FOLLOW_UP = Pattern.compile(
             "(?U)\\b(it|its|those|these|them|which one|cheaper|price|stock|compare|cost|wie viel|preis|davon|günstiger|ára|mennyibe)\\b");
 
@@ -111,28 +123,79 @@ public class ProductSearchService {
         return new Match(product, score);
     }
 
+    // A three-digit group is always thousands. A decimal part can only have one or two digits.
+    private static BigDecimal parseAmount(String text) {
+        var amount = MONEY.matcher(text.replaceAll("\\h", " ").replace('’', '\''));
+        if (!amount.matches()) return null;
+        String group = amount.group("group");
+        String whole = amount.group("whole");
+        if (group != null) {
+            if (group.equals(amount.group("point"))) return null;
+            whole = whole.replace(group, "");
+        }
+        String fraction = amount.group("fraction");
+        return new BigDecimal(fraction == null ? whole : whole + "." + fraction);
+    }
+
+    private static boolean explicitCategory(ProductDto product, Set<String> query) {
+        String category = normalize(product.category());
+        if (category.equals("speakers") && (query.contains("lautsprecher") || query.contains("hangszóró"))) {
+            return true;
+        }
+        return query.contains(category)
+                || (category.endsWith("s") && query.contains(category.substring(0, category.length() - 1)));
+    }
+
     public List<ProductDto> find(String message, List<ProductDto> products, List<Long> previous) {
         String normalized = normalize(message);
         if (normalized.isEmpty()) return List.of();
-        var query = keywords(message);
+
+        var budget = BUDGET.matcher(message);
+        boolean limited = budget.find();
+        BigDecimal max;
+        boolean inclusive;
+        if (limited) {
+            boolean prefix = budget.group("prefix") != null;
+            max = parseAmount(budget.group(prefix ? "after" : "before"));
+            if (max == null) return List.of();
+            String operator = budget.group(prefix ? "prefix" : "suffix");
+            inclusive = INCLUSIVE.contains(operator.toLowerCase(Locale.ROOT));
+        } else {
+            max = null;
+            inclusive = false;
+        }
+
+        boolean cheapest = CHEAPEST.matcher(normalized).find();
+        boolean mostExpensive = MOST_EXPENSIVE.matcher(normalized).find();
+        boolean priceSearch = limited || cheapest || mostExpensive;
+        String terms = limited ? normalize(budget.replaceFirst(" ")) : normalized;
+        if (cheapest) terms = CHEAPEST.matcher(terms).replaceAll(" ");
+        if (mostExpensive) terms = MOST_EXPENSIVE.matcher(terms).replaceAll(" ");
+        var query = keywords(terms);
+        if (priceSearch) query.removeAll(PRODUCT_NOUNS);
         var intents = EnumSet.noneOf(Intent.class);
         for (var intent : Intent.values()) {
             if (!Collections.disjoint(query, intent.queryTerms)) intents.add(intent);
         }
-        var budget = BUDGET.matcher(message);
-        boolean limited = budget.find();
-        BigDecimal max = limited ? new BigDecimal(budget.group(2).replace(',', '.')) : null;
-        boolean inclusive = limited && Set.of("max","bis","up to").contains(budget.group(1).toLowerCase(Locale.ROOT));
-        var matches = products.stream().map(p -> rank(p, query, intents)).toList();
+
+        // For price comparisons prefer an explicitly requested category over related intents.
+        boolean byCategory = priceSearch
+                && products.stream().anyMatch(p -> explicitCategory(p, query));
+        var matches = products.stream()
+                .filter(p -> !byCategory || explicitCategory(p, query))
+                .map(p -> rank(p, query, intents)).toList();
         boolean direct = matches.stream().anyMatch(m -> m.score() >= MIN_SCORE);
-        boolean follow = !direct && !previous.isEmpty() && FOLLOW_UP.matcher(normalized).find();
+        boolean follow = !direct && !previous.isEmpty() && FOLLOW_UP.matcher(terms).find();
         boolean general = !direct && !follow && intents.isEmpty()
-                && (limited || normalized.matches(".*\\b(products|recommendations|geräte|termékek)\\b.*"));
+                && (priceSearch || normalized.matches(".*\\b(products|recommendations|geräte|termékek)\\b.*"));
         Comparator<Match> order = Comparator.comparingInt(Match::score).reversed();
-        if (normalized.contains("cheap") || query.contains("günstiger")) {
-            order = Comparator.comparing(m -> m.product().price());
+        Comparator<Match> byPrice = Comparator.comparing(m -> m.product().price());
+        if (mostExpensive) {
+            order = byPrice.reversed();
+        } else if (cheapest || normalized.contains("cheap") || query.contains("günstiger")) {
+            order = byPrice;
         } else if (limited) {
-            order = order.thenComparing(m -> m.product().price());
+            order = order.thenComparing(byPrice);
         }
         return matches.stream()
                 .filter(m -> m.score() >= MIN_SCORE || general || (follow && previous.contains(m.product().id())))
