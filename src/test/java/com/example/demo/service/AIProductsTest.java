@@ -6,6 +6,8 @@ import com.example.demo.repository.ProductRepository;
 import com.example.demo.service.ai.AIProvider;
 import com.example.demo.service.ai.ProductSearchService;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -116,6 +118,109 @@ class AIProductsTest {
         assertThat(search.find("theater spring championship", items, List.of())).isEmpty();
         assertThat(search.find("Ring doorbell", items, List.of()).getFirst().name()).isEqualTo("Ring Video Doorbell Pro");
         assertThat(search.find("thermostats under $100", items, List.of())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Lighting, lamp lamps bulb bulbs light lights lighting",
+            "Lighting, Lampe Lampen Leuchte Leuchten Glühbirne Glühbirnen Beleuchtung",
+            "Lighting, lámpa lámpák lámpákat izzó izzók okoslámpák világítás",
+            "Thermostats, thermostat thermostats Thermostate Thermostaten Heizkörperthermostate",
+            "Thermostats, termosztat termosztát termosztátok termosztátokat",
+            "Security, security Sicherheit biztonság",
+            "Speakers, speaker speakers Lautsprecher Lautsprechern hangszóró hangszórók hangszórókat hangfal hangfalak",
+            "Home hubs, hub hubs Zentrale Zentralen központ központok",
+            "Fitness, fitness Fitnessgerät Fitnessgeräte fitnesz Fitnesstracker",
+            "Wellness, wellness",
+            "Cleaning, cleaning vacuum vacuums Saugroboter Staubsaugerroboter Reinigung",
+            "Cleaning, robotporszívó robotporszívók porszívó porszívók takarítás",
+            "Entertainment, entertainment TV TVs Unterhaltung Fernseher tévé tévék szórakozás"
+    })
+    void recognizesExplicitCategoriesInAllThreeLanguages(String category, String forms) {
+        var items = service.getProducts();
+        var expected = items.stream().filter(p -> category.equals(p.category())).count();
+        for (String form : forms.split(" ")) {
+            assertThat(search.find(form, items, List.of())).as(form)
+                    .hasSize((int) Math.min(2, expected))
+                    .extracting(ProductDto::category).containsOnly(category);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Wyze Cam, camera cameras cam cams Kamera Kameras Überwachungskameras kamerák",
+            "Ring Video Doorbell Pro, doorbell doorbells Türklingel Türklingeln Videotürklingel csengő csengők ajtócsengők"
+    })
+    void ranksTheRequestedDeviceFirstWithinSecurity(String expected, String forms) {
+        var items = service.getProducts();
+        for (String form : forms.split(" ")) {
+            assertThat(search.find(form, items, List.of())).as(form)
+                    .extracting(ProductDto::name).startsWith(expected);
+        }
+    }
+
+    @Test
+    void explicitCategoriesOverrideRelatedFeaturesButKeepBroadMatches() {
+        var items = service.getProducts();
+        for (String q : List.of("speakers with voice control", "Lautsprecher mit Sprachsteuerung",
+                "Hangszórók hangvezérléssel", "HANGSZÓRÓK 200 dollár alatt")) {
+            assertThat(search.find(q, items, List.of())).as(q)
+                    .extracting(ProductDto::name).containsExactly("Sonos One");
+        }
+        assertThat(search.find("hangszórók 100 dollár alatt", items, List.of())).isEmpty();
+        assertThat(search.find("Lautsprecher", items.stream().filter(p -> !p.category().equals("Speakers")).toList(),
+                List.of())).isEmpty();
+        for (String q : List.of("voice control", "Sprachsteuerung", "hangvezérlés")) {
+            assertThat(search.find(q, items, List.of())).as(q).hasSize(2);
+        }
+        for (String q : List.of("sleep", "Schlaf", "alvás")) {
+            assertThat(search.find(q, items, List.of())).as(q)
+                    .extracting(ProductDto::name).containsExactlyInAnyOrder("Philips SmartSleep", "Oura Ring");
+        }
+    }
+
+    @Test
+    void comparisonIncludesBothRequestedCategories() {
+        var items = service.getProducts();
+        for (String q : List.of("Compare thermostats and lamps", "Thermostate und Lampen", "termosztátok és lámpák")) {
+            assertThat(search.find(q, items, List.of())).as(q)
+                    .extracting(ProductDto::category).containsExactlyInAnyOrder("Thermostats", "Lighting");
+        }
+        assertThat(search.find("Compare speakers and hubs", items, List.of()))
+                .extracting(ProductDto::category).containsExactlyInAnyOrder("Speakers", "Home hubs");
+    }
+
+    @Test
+    void aliasesStillRequireWholeWordsAndPreserveProductNames() {
+        var items = service.getProducts();
+        assertThat(search.find("championship spotlight Lampenfieber hangfalazás", items, List.of())).isEmpty();
+        for (String name : List.of("Oura Ring", "Ring Video Doorbell Pro", "Google Nest Hub", "Sonos One")) {
+            assertThat(search.find(name, items, List.of())).as(name).extracting(ProductDto::name).startsWith(name);
+        }
+    }
+
+    @Test
+    void singularAndPluralCatalogRequestsAgree() {
+        var items = service.getProducts();
+        for (String q : List.of("product", "products", "Produkt", "Produkte", "Gerät", "Geräte", "termék", "termékek")) {
+            assertThat(search.find(q, items, List.of())).as(q).hasSize(2);
+        }
+    }
+
+    @Test
+    void explicitDeviceNamesStillWorkAcrossCategories() {
+        var items = service.getProducts();
+        assertThat(search.find("Compare Google Nest Hub and Sonos One", items, List.of()))
+                .extracting(ProductDto::name).containsExactlyInAnyOrder("Google Nest Hub", "Sonos One");
+    }
+
+    @Test
+    void singularCategoryLabelStillMatches() {
+        var item = new ProductDto(1, "Studio", "", java.math.BigDecimal.TEN, "Speaker", 1, null);
+        assertThat(search.find("speaker under $20", List.of(item), List.of())).containsExactly(item);
+        assertThat(search.find("hangszórók", List.of(item), List.of())).containsExactly(item);
+        var hub = new ProductDto(2, "Central", "", java.math.BigDecimal.TEN, "Home Hub", 1, null);
+        assertThat(search.find("home hubs", List.of(item, hub), List.of())).containsExactly(hub);
     }
 
     private String ask(MockHttpSession session, String message) throws Exception {

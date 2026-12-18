@@ -21,6 +21,29 @@ public class ProductSearchService {
             "the and for with this that from into your have has are was were smart home " +
             "what which one ones how use can its you about tell me please would like");
 
+    // Explicit categories are narrower than feature intents such as voice control or sleep.
+    private static final Map<String, Set<String>> CATEGORIES = Map.of(
+            "lighting", tokens("lighting lamp lamps light lights bulb bulbs lightbulb lightbulbs lampe lampen licht " +
+                    "leuchte leuchten glühbirne glühbirnen beleuchtung lámpa lámpák lámpát lámpákat izzó izzók izzót izzókat " +
+                    "okoslámpa okoslámpák okosizzó okosizzók világítás"),
+            "thermostats", tokens("thermostat thermostats thermostate thermostaten heizkörperthermostat heizkörperthermostate " +
+                    "termosztat termosztát termosztátok termosztátot termosztátokat"),
+            "security", tokens("security sicherheit sicherheitstechnik biztonság cam doorbell"),
+            "speakers", tokens("speaker speakers loudspeaker loudspeakers lautsprecher lautsprechern " +
+                    "hangszóró hangszórók hangszórót hangszórókat hangfal hangfalak"),
+            "home hubs", tokens("hub hubs zentrale zentralen központ központok"),
+            "fitness", tokens("fitness fitnessgerät fitnessgeräte fitnesstracker fitnesz"),
+            "wellness", tokens("wellness"),
+            "cleaning", tokens("cleaning vacuum vacuums saugroboter staubsauger staubsaugerroboter reinigung " +
+                    "porszívó porszívók robotporszívó robotporszívók takarítás"),
+            "entertainment", tokens("entertainment tv tvs fernseher unterhaltung tévé tévék szórakozás"));
+
+    private static final Map<String, Set<String>> SYNONYMS = Map.of(
+            "cam", tokens("camera cameras cams kamera kameras kamerák kamerát kamerákat überwachungskamera überwachungskameras"),
+            "doorbell", tokens("doorbells türklingel türklingeln videotürklingel videotürklingeln csengő csengők ajtócsengő ajtócsengők"),
+            "voice", tokens("hangvezérlés"),
+            "sleep", tokens("schlaf alvás"));
+
     private enum Intent {
         CLIMATE("thermostat thermostats thermostate temperature temperatures temperatur heating heat cooling climate " +
                 "energiesparen warm cold energy energie energieeffizient raumtemperaturregelung heizung klima termosztat fűtés",
@@ -92,7 +115,7 @@ public class ProductSearchService {
         return words;
     }
 
-    private record Match(ProductDto product, int score) {}
+    private record Match(ProductDto product, int score, boolean named) {}
 
     private Match rank(ProductDto product, Set<String> query, Set<Intent> intents) {
         var name = keywords(product.name());
@@ -112,7 +135,8 @@ public class ProductSearchService {
             if (name.contains(word)) score += 20;
             else if (category.contains(word)) score += 15;
         }
-        if (!name.isEmpty() && query.containsAll(name)) score += 50;
+        boolean named = !name.isEmpty() && query.containsAll(name);
+        if (named) score += 50;
         if (intents.contains(Intent.CLIMATE) && words.contains("temperature")) score += 10;
         for (var intent : intents) {
             if (types.contains(intent)) score += 30;
@@ -120,7 +144,7 @@ public class ProductSearchService {
             else if (Collections.disjoint(types, intents)) score -= intent.penalty(types);
         }
         log.debug("Product {} relevance score {}", product.id(), score);
-        return new Match(product, score);
+        return new Match(product, score, named);
     }
 
     // A three-digit group is always thousands. A decimal part can only have one or two digits.
@@ -137,11 +161,30 @@ public class ProductSearchService {
         return new BigDecimal(fraction == null ? whole : whole + "." + fraction);
     }
 
+    private static Set<String> expandQuery(Set<String> query) {
+        SYNONYMS.forEach((keyword, forms) -> {
+            if (!Collections.disjoint(query, forms)) query.add(keyword);
+        });
+        var categories = new HashSet<String>();
+        CATEGORIES.forEach((category, forms) -> {
+            if (!Collections.disjoint(query, forms)) categories.add(category);
+        });
+        for (String category : categories) query.addAll(keywords(category));
+        return categories;
+    }
+
+    private static String categoryOf(ProductDto product) {
+        String label = normalize(product.category());
+        if (CATEGORIES.containsKey(label)) return label;
+        if (CATEGORIES.containsKey(label + "s")) return label + "s";
+        for (var entry : CATEGORIES.entrySet()) {
+            if (entry.getValue().contains(label)) return entry.getKey();
+        }
+        return label;
+    }
+
     private static boolean explicitCategory(ProductDto product, Set<String> query) {
         String category = normalize(product.category());
-        if (category.equals("speakers") && (query.contains("lautsprecher") || query.contains("hangszóró"))) {
-            return true;
-        }
         return query.contains(category)
                 || (category.endsWith("s") && query.contains(category.substring(0, category.length() - 1)));
     }
@@ -173,21 +216,25 @@ public class ProductSearchService {
         if (mostExpensive) terms = MOST_EXPENSIVE.matcher(terms).replaceAll(" ");
         var query = keywords(terms);
         if (priceSearch) query.removeAll(PRODUCT_NOUNS);
+        var categories = expandQuery(query);
         var intents = EnumSet.noneOf(Intent.class);
         for (var intent : Intent.values()) {
             if (!Collections.disjoint(query, intent.queryTerms)) intents.add(intent);
         }
 
-        // For price comparisons prefer an explicitly requested category over related intents.
-        boolean byCategory = priceSearch
+        // Preserve price filters for custom categories outside the multilingual vocabulary.
+        boolean byCategory = categories.isEmpty() && priceSearch
                 && products.stream().anyMatch(p -> explicitCategory(p, query));
         var matches = products.stream()
                 .filter(p -> !byCategory || explicitCategory(p, query))
-                .map(p -> rank(p, query, intents)).toList();
+                .map(p -> rank(p, query, intents))
+                .filter(m -> categories.isEmpty() || categories.contains(categoryOf(m.product()))
+                        || (!priceSearch && m.named()))
+                .toList();
         boolean direct = matches.stream().anyMatch(m -> m.score() >= MIN_SCORE);
         boolean follow = !direct && !previous.isEmpty() && FOLLOW_UP.matcher(terms).find();
         boolean general = !direct && !follow && intents.isEmpty()
-                && (priceSearch || normalized.matches(".*\\b(products|recommendations|geräte|termékek)\\b.*"));
+                && (priceSearch || query.contains("recommendations") || !Collections.disjoint(query, PRODUCT_NOUNS));
         Comparator<Match> order = Comparator.comparingInt(Match::score).reversed();
         Comparator<Match> byPrice = Comparator.comparing(m -> m.product().price());
         if (mostExpensive) {
@@ -197,9 +244,19 @@ public class ProductSearchService {
         } else if (limited) {
             order = order.thenComparing(byPrice);
         }
-        return matches.stream()
+        var ranked = matches.stream()
                 .filter(m -> m.score() >= MIN_SCORE || general || (follow && previous.contains(m.product().id())))
                 .filter(m -> !limited || m.product().price().compareTo(max) < (inclusive ? 1 : 0))
-                .sorted(order).limit(settings.getMaxProducts()).map(Match::product).toList();
+                .sorted(order).map(Match::product);
+        if (!priceSearch && categories.size() > 1) {
+            // Give each requested category a place before filling the shortlist with alternatives.
+            var ordered = ranked.toList();
+            var firstByCategory = new LinkedHashMap<String, ProductDto>();
+            for (var product : ordered) firstByCategory.putIfAbsent(categoryOf(product), product);
+            var balanced = new LinkedHashSet<>(firstByCategory.values());
+            balanced.addAll(ordered);
+            ranked = balanced.stream();
+        }
+        return ranked.limit(settings.getMaxProducts()).toList();
     }
 }
