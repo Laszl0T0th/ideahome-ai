@@ -6,6 +6,7 @@ import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 
 import java.net.URI;
 import java.time.Duration;
@@ -13,6 +14,7 @@ import java.time.Duration;
 @Configuration(proxyBeanMethods = false)
 class QwenConfiguration {
     @Bean
+    @Profile("!local-ai")
     AlibabaCloudService alibabaCloudService(AIProperties settings) {
         String key = settings.getApiKey();
         boolean configured = settings.isEnabled() && key != null && key.matches("[!-~]+")

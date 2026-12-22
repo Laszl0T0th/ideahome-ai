@@ -58,6 +58,16 @@ Set `app.employee.upload-root` to a private, persistent directory outside the we
 | `employee-photos/` | Stores new photos. The application needs write access here. After a replacement or deletion commits, it removes the previous managed photo if no other employee references it. Failed file deletions are retried in memory every minute while the application runs. |
 | `images/` | Reads existing photos without moving, rewriting or deleting them. The same format and size limits apply when displaying them. If you change the upload root, keep this directory available under the new root. |
 
+## Test the assistant locally
+
+With the database and login set up as above, set `SPRING_PROFILES_ACTIVE=local-ai` in IntelliJ or run
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.profiles=local-ai
+```
+
+The profile enables chat without an API key and excludes the Qwen provider even when cloud credentials are present. Ask about a product in your catalog. The `local-mock` provider returns a fixed-format summary of the matching products, marked `[Local test]`. Search, conversation handling and request limits still apply. This mode does not generate natural-language answers.
+
 ## Optional Qwen assistant
 
 Set `AI_ENABLED=true`, `DASHSCOPE_BASE_URL` and `DASHSCOPE_API_KEY` on the server. Spring AI’s `ChatClient` calls DashScope with `qwen-plus` by default. See [AI Products setup and API reference](AI_PRODUCTS.md) for endpoint configuration, request limits and session behavior.
