@@ -60,8 +60,9 @@ The search ranks whole words from the catalog and recognizes category
 synonyms. Product matches require 15 points. Explicit name matches and
 category intent receive extra weight. Mismatched categories lose points.
 Price filters and follow-up references can also retrieve products. Adjust
-`app.ai.max-products` to change the default shortlist of two. No embeddings
-are used.
+`app.ai.max-products` to change the default shortlist of two. Optional [hybrid retrieval](RAG.md) can also rank candidates using local
+multilingual embeddings. Exact names, price rules and references to previous
+products keep their deterministic ordering.
 Keyword filtering is heuristic. Confirm recommendations against product pages.
 
 ## API

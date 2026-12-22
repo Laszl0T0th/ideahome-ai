@@ -33,3 +33,5 @@ application-secret.properties
 # Operating system
 .DS_Store
 Thumbs.db
+# Local embedding artifacts
+/models/

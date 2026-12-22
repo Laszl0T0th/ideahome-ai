@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.example.demo.config.AIProperties;
+import com.example.demo.service.ai.rag.ProductVectorIndex;
 import com.example.demo.dto.ProductDto;
 import com.example.demo.service.ProductService;
 import com.sun.net.httpserver.HttpServer;
@@ -181,7 +182,7 @@ class AlibabaCloudServiceTest {
         memory.remember(session, "Earlier question", "Earlier reply", List.of(product));
         var originalHistory = session.history();
         var service = new AIChatService(config, catalog, new AIProductGuardService(),
-                new ProductSearchService(config), memory, provider);
+                new ProductSearchService(config), org.mockito.Mockito.mock(ProductVectorIndex.class), memory, provider);
         var logger = (Logger) LoggerFactory.getLogger(AIChatService.class);
         var events = new ListAppender<ILoggingEvent>();
         events.start();

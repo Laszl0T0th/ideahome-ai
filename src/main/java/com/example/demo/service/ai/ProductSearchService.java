@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.regex.Pattern;
+import java.util.function.BiFunction;
 
 @Service
 @RequiredArgsConstructor
@@ -119,6 +120,10 @@ public class ProductSearchService {
 
     private Match rank(ProductDto product, Set<String> query, Set<Intent> intents) {
         var name = keywords(product.name());
+        // Localized catalog names may append a German device type to a model name.
+        var alias = keywords(normalize(product.name()).replace("smart things", "smartthings")
+                .replaceFirst(" (smart lautsprecher|saugroboter)$", "")
+                .replaceFirst(" lampe$", " lamp"));
         var category = keywords(product.category());
         var words = keywords(product.description());
         words.addAll(name);
@@ -136,6 +141,7 @@ public class ProductSearchService {
             else if (category.contains(word)) score += 15;
         }
         boolean named = !name.isEmpty() && query.containsAll(name);
+        if (!alias.isEmpty() && query.containsAll(alias)) named = true;
         if (named) score += 50;
         if (intents.contains(Intent.CLIMATE) && words.contains("temperature")) score += 10;
         for (var intent : intents) {
@@ -175,6 +181,15 @@ public class ProductSearchService {
 
     private static String categoryOf(ProductDto product) {
         String label = normalize(product.category());
+        label = switch (label) {
+            case "intelligente beleuchtung" -> "lighting";
+            case "intelligente geräte" -> "home hubs";
+            case "intelligente lautsprecher" -> "speakers";
+            case "reinigungsgeräte" -> "cleaning";
+            case "multimedia geräte" -> "entertainment";
+            case "wellness produkte" -> "wellness";
+            default -> label;
+        };
         if (CATEGORIES.containsKey(label)) return label;
         if (CATEGORIES.containsKey(label + "s")) return label + "s";
         for (var entry : CATEGORIES.entrySet()) {
@@ -190,6 +205,11 @@ public class ProductSearchService {
     }
 
     public List<ProductDto> find(String message, List<ProductDto> products, List<Long> previous) {
+        return find(message, products, previous, (text, candidates) -> Map.of());
+    }
+
+    public List<ProductDto> find(String message, List<ProductDto> products, List<Long> previous,
+            BiFunction<String, List<ProductDto>, Map<Long, Double>> semantic) {
         String normalized = normalize(message);
         if (normalized.isEmpty()) return List.of();
 
@@ -244,8 +264,20 @@ public class ProductSearchService {
         } else if (limited) {
             order = order.thenComparing(byPrice);
         }
+        // Keep exact names, explicit prices and session references deterministic.
+        boolean protectedQuery = priceSearch || follow || matches.stream().anyMatch(Match::named)
+                || (!direct && FOLLOW_UP.matcher(terms).find())
+                || normalized.contains("cheap") || query.contains("günstiger");
+        Map<Long, Double> scores = protectedQuery ? Map.of() :
+                semantic.apply(message, matches.stream().map(Match::product).toList());
+        if (!scores.isEmpty()) {
+            var lexical = matches.stream().filter(m -> m.score() >= MIN_SCORE || general)
+                    .sorted(order).map(m -> m.product().id()).toList();
+            order = HybridRanker.order(lexical, scores, m -> m.product().id());
+        }
         var ranked = matches.stream()
-                .filter(m -> m.score() >= MIN_SCORE || general || (follow && previous.contains(m.product().id())))
+                .filter(m -> m.score() >= MIN_SCORE || general || scores.containsKey(m.product().id())
+                        || (follow && previous.contains(m.product().id())))
                 .filter(m -> !limited || m.product().price().compareTo(max) < (inclusive ? 1 : 0))
                 .sorted(order).map(Match::product);
         if (!priceSearch && categories.size() > 1) {

@@ -3,6 +3,7 @@ package com.example.demo.service.ai;
 import com.example.demo.config.AIProperties;
 import com.example.demo.dto.ChatResponse;
 import com.example.demo.service.ProductService;
+import com.example.demo.service.ai.rag.ProductVectorIndex;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -20,6 +21,7 @@ public class AIChatService {
     private final ProductService products;
     private final AIProductGuardService guard;
     private final ProductSearchService search;
+    private final ProductVectorIndex index;
     private final ConversationService conversations;
     private final AIProvider provider;
 
@@ -31,7 +33,7 @@ public class AIChatService {
             if (!guard.allowed(question)) {
                 return reply("Please ask about products in this catalog.");
             }
-            var relevant = search.find(question, products.getProducts(), conversation.ids());
+            var relevant = search.find(question, products.getProducts(), conversation.ids(), index::scores);
             if (relevant.isEmpty()) return reply("No matching products. Try a product name or category.");
             String answer;
             try {

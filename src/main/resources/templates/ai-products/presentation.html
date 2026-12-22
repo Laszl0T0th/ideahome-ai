@@ -72,7 +72,7 @@
             <h1>Embeddings and fine-tuning</h1>
             <dl><dt>Embeddings</dt><dd>Vectors can retrieve related meanings even when the wording differs.</dd>
                 <dt>Fine-tuning</dt><dd>Additional training changes a model’s behavior. LoRA can train a smaller set of adapter weights.</dd>
-                <dt>Today</dt><dd>IdeaHome uses word matches, synonyms and category scores. It has no vector index or custom training.</dd></dl>
+                <dt>Today</dt><dd>IdeaHome can combine keyword ranks with local multilingual E5 embeddings stored in MySQL. Java scores the vectors before Qwen receives selected facts.</dd></dl>
         </section>
         <section>
             <img class="slide-art" th:src="@{/images/cloud.jpeg}" alt="" loading="lazy">
@@ -142,8 +142,8 @@
         <section>
             <img class="slide-art" th:src="@{/images/future.jpeg}" alt="" loading="lazy">
             <h1>Future development</h1>
-            <div class="flow"><span>Voice search</span><span>Vector retrieval</span><span>Model evaluation</span></div>
-            <p>Start with a repeatable test set, then measure whether new retrieval methods improve recommendations.</p>
+            <div class="flow"><span>Voice search</span><span>New model profiles</span><span>Larger evaluation sets</span></div>
+            <p>Compare retrieval quality across languages and measure how performance changes as the catalog grows.</p>
             <a th:href="@{/ai-products}">Explore the catalog →</a>
         </section>
     </div>
