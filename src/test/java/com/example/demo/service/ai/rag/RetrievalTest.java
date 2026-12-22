@@ -6,12 +6,15 @@ import com.example.demo.service.ai.ProductSearchService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class RetrievalTest {
     private final List<ProductDto> catalog = List.of(
@@ -68,10 +71,30 @@ class RetrievalTest {
     }
 
     @Test
+    void unavailableVectorTableSkipsNativeModelAndRetriesAfterMigration() throws Exception {
+        try (var source = new SingleConnectionDataSource("jdbc:h2:mem:", true);
+             var models = mockConstruction(LocalModel.class)) {
+            var jdbc = new JdbcTemplate(source);
+            try (var index = new ProductVectorIndex(new RagProperties(), null, jdbc)) {
+                index.reload();
+                assertThat(models.constructed()).isEmpty();
+
+                jdbc.execute("""
+                        CREATE TABLE product_embeddings (
+                            product_id BIGINT, content_hash BINARY(32), embedding BLOB,
+                            model_name VARCHAR, revision VARCHAR, dimensions INT)
+                        """);
+                index.reload();
+                assertThat(models.constructed()).hasSize(1);
+            }
+        }
+    }
+
+    @Test
     void missingModelFallsBackWithoutDatabase() throws Exception {
         var config = new RagProperties();
         config.setDirectory(Path.of("missing-model"));
-        try (var index = new ProductVectorIndex(config, null, null)) {
+        try (var index = new ProductVectorIndex(config, null, mock(JdbcTemplate.class))) {
             index.reload();
             assertThat(search.find("lámpák", catalog, List.of(), index::scores))
                     .isEqualTo(search.find("lámpák", catalog, List.of())).hasSize(2);

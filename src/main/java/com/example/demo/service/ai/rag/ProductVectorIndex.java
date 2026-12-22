@@ -52,7 +52,11 @@ public class ProductVectorIndex implements AutoCloseable {
 
     void reload() {
         try {
-            if (model == null) model = new LocalModel(config);
+            if (model == null) {
+                // Avoid starting a native session while the vector schema is unavailable.
+                jdbc.execute("SELECT product_id, content_hash, embedding FROM product_embeddings WHERE 1=0");
+                model = new LocalModel(config);
+            }
             Map<Long, Entry> entries = new HashMap<>();
             jdbc.query("""
                     SELECT product_id, content_hash, embedding FROM product_embeddings

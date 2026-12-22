@@ -43,6 +43,8 @@ mvn spring-boot:run
 
 Alternatively, run `com.example.demo.JavaDemoApplication` in IntelliJ with the project root as the working directory.
 
+For direct IntelliJ runs with local embeddings, add `--enable-native-access=ALL-UNNAMED` to **VM options** in the Spring Boot and JUnit run configurations. Maven tests, `spring-boot:run` and the executable JAR already enable native access for classpath libraries such as ONNX Runtime.
+
 4. Open [Sign in](http://localhost:8080/login). Use an enabled database account with a BCrypt password hash and a linked `ROLE_USER` or `ROLE_ADMIN` role. On a new database, provision that account in `users`, `roles` and `user_roles` after schema creation. The product initializer does not create login accounts.
 
 ## Employee photos

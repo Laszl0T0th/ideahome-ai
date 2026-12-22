@@ -13,7 +13,7 @@ import java.util.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 final class LocalModel implements EmbeddingModel, AutoCloseable {
-    private final OrtEnvironment environment = OrtEnvironment.getEnvironment();
+    private final OrtEnvironment environment;
     private final OrtSession session;
     private final HuggingFaceTokenizer tokenizer;
     private final int dimensions;
@@ -32,6 +32,7 @@ final class LocalModel implements EmbeddingModel, AutoCloseable {
             }
         }
         revision = HexFormat.of().formatHex(digest.digest());
+        environment = OrtEnvironment.getEnvironment();
         tokenizer = HuggingFaceTokenizer.newInstance(tokens, Map.of("maxLength", "512"));
         try (var options = new OrtSession.SessionOptions()) {
             options.setIntraOpNumThreads(2);
