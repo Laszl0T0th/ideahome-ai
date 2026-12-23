@@ -163,3 +163,50 @@ Hungarian matches. Further calibration needs additional independent queries.
 Results are specific to the local descriptions, labels and small sample.
 The English seed catalog can produce different scores. These measurements
 cover retrieval only. They make no claim about generated answer quality.
+
+## Admin RAG Dashboard
+
+Sign in as an ADMIN and choose **RAG Dashboard** from the product catalog,
+or visit [/admin/rag](http://localhost:8080/admin/rag). The read-only view
+shows the latest 50 saved evaluations. It works with chat and indexing disabled.
+A USER receives HTTP 403. The page never loads an encoder or calls Qwen.
+
+![Admin dashboard showing keyword, raw cosine and hybrid results by language](docs/rag-dashboard.png)
+
+### Save a measurement
+
+Apply [migration 004](db/004-rag-evaluation-runs.sql) once in the same MySQL
+schema. Give the dashboard SELECT access to rag_evaluation_runs. The offline
+runner also needs INSERT when saving. Set the data source environment variables
+as described above and use the matching local files and prebuilt index.
+
+```bash
+mvn test -Dtest=CatalogEvaluationTest -Drag.evaluate=true -Drag.split=test \
+  -Drag.save=true -Drag.commit="$(git rev-parse --short HEAD)"
+```
+
+Omit the save flag for read-only evaluation. Use `-Drag.split=development` for
+calibration and `-Drag.dataset=demo-v1` to select a dataset explicitly. Append
+the model, directory, dimensions and threshold flags from the Base example
+for a separate profile. A saved run is one atomic insert. It includes case
+text, product labels, ranks and scores from the offline evaluation dataset.
+Do not put real conversations in that dataset. The report captures the model
+fingerprint, catalog digest and supplied code revision. It remains available
+even when a deterministic quality assertion fails after measurement.
+
+### Read a trace
+
+Compare runs on the same catalog digest, dataset and split. Filter the case
+explorer by language, question, expected or returned product and outcome.
+Expand a case to inspect the raw cosine order, category eligibility, keyword
+rank, semantic rank after the cutoff, combined order and final selection.
+Highlighted products are expected labels. Protected routes skip semantic
+ranking during chat. The evaluator still computes the raw baseline for
+comparison. p95 measures local embedding and cosine scoring across all cases.
+
+The demo-v1 Small test run on the German catalog lost nine raw hits and
+gained two during hybrid retrieval. Seven losses had neither a qualifying
+cosine score nor a keyword match. The other two fell outside the first two
+results. All five Hungarian losses were in the first group. For example,
+semantic-84 placed Garmin Venu 2 second at 0.8016, below 0.81. This motivates
+a development-only calibration experiment. Production thresholds remain unchanged.

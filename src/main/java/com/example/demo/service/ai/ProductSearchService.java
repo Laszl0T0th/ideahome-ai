@@ -210,6 +210,14 @@ public class ProductSearchService {
 
     public List<ProductDto> find(String message, List<ProductDto> products, List<Long> previous,
             BiFunction<String, List<ProductDto>, Map<Long, Double>> semantic) {
+        return find(message, products, previous, semantic, null);
+    }
+
+    public record Stages(String route, List<Long> eligible, List<Long> lexical, List<Long> ranked) {}
+
+    public List<ProductDto> find(String message, List<ProductDto> products, List<Long> previous,
+            BiFunction<String, List<ProductDto>, Map<Long, Double>> semantic,
+            java.util.function.Consumer<Stages> diagnostics) {
         String normalized = normalize(message);
         if (normalized.isEmpty()) return List.of();
 
@@ -265,21 +273,32 @@ public class ProductSearchService {
             order = order.thenComparing(byPrice);
         }
         // Keep exact names, explicit prices and session references deterministic.
-        boolean protectedQuery = priceSearch || follow || matches.stream().anyMatch(Match::named)
-                || (!direct && FOLLOW_UP.matcher(terms).find())
-                || normalized.contains("cheap") || query.contains("günstiger");
-        Map<Long, Double> scores = protectedQuery ? Map.of() :
-                semantic.apply(message, matches.stream().map(Match::product).toList());
-        if (!scores.isEmpty()) {
-            var lexical = matches.stream().filter(m -> m.score() >= MIN_SCORE || general)
+        String route;
+        if (priceSearch) route = "Price";
+        else if (follow) route = "Follow-up";
+        else if (matches.stream().anyMatch(Match::named)) route = "Named product";
+        else if (!direct && FOLLOW_UP.matcher(terms).find()) route = "Reference";
+        else if (normalized.contains("cheap") || query.contains("günstiger")) route = "Price order";
+        else route = "Hybrid";
+        Map<Long, Double> scores = route.equals("Hybrid")
+                ? semantic.apply(message, matches.stream().map(Match::product).toList()) : Map.of();
+        List<Long> lexical = List.of();
+        if (!scores.isEmpty() || diagnostics != null) {
+            lexical = matches.stream().filter(m -> m.score() >= MIN_SCORE || general)
                     .sorted(order).map(m -> m.product().id()).toList();
-            order = HybridRanker.order(lexical, scores, m -> m.product().id());
+            if (!scores.isEmpty()) order = HybridRanker.order(lexical, scores, m -> m.product().id());
         }
         var ranked = matches.stream()
                 .filter(m -> m.score() >= MIN_SCORE || general || scores.containsKey(m.product().id())
                         || (follow && previous.contains(m.product().id())))
                 .filter(m -> !limited || m.product().price().compareTo(max) < (inclusive ? 1 : 0))
                 .sorted(order).map(Match::product);
+        if (diagnostics != null) {
+            var ordered = ranked.toList();
+            diagnostics.accept(new Stages(route, matches.stream().map(m -> m.product().id()).toList(),
+                    lexical, ordered.stream().map(ProductDto::id).toList()));
+            ranked = ordered.stream();
+        }
         if (!priceSearch && categories.size() > 1) {
             // Give each requested category a place before filling the shortlist with alternatives.
             var ordered = ranked.toList();

@@ -9,6 +9,8 @@ with keyword search. MySQL 8 stores model-specific vectors and 185 English, Germ
 and Hungarian evaluation cases. Java computes cosine similarity and fuses ranks
 before the assistant sends current product facts to Qwen.
 
+Administrators can inspect [saved retrieval evaluations](RAG.md#admin-rag-dashboard) by language, model and individual product rank.
+
 ## Explore the workspace
 
 | Page | What you can do |

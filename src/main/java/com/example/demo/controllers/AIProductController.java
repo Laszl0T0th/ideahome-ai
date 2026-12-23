@@ -26,7 +26,8 @@ public class AIProductController {
     }
 
     @GetMapping({"", "/"})
-    public String catalog(Model model) {
+    public String catalog(Model model, jakarta.servlet.http.HttpServletRequest request) {
+        model.addAttribute("ragAdmin", request.isUserInRole("ADMIN"));
         var items = products.getProducts();
         model.addAttribute("products", items);
         model.addAttribute("photos", items.stream().filter(this::hasPhoto).map(ProductDto::id).toList());

@@ -23,7 +23,8 @@ class MySqlStorageTest {
             jdbc.update("INSERT INTO demo_products VALUES (1)");
             var migration = new ResourceDatabasePopulator(new FileSystemResource("db/001-rag.sql"),
                     new FileSystemResource("db/002-demo-evaluation.sql"),
-                    new FileSystemResource("db/003-evaluation-products.sql"));
+                    new FileSystemResource("db/003-evaluation-products.sql"),
+                    new FileSystemResource("db/004-rag-evaluation-runs.sql"));
             migration.setSqlScriptEncoding("UTF-8");
             migration.execute(source);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM rag_evaluation_cases", Integer.class)).isEqualTo(185);

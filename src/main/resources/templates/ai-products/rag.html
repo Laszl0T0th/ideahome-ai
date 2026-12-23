@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RAG Dashboard · IdeaHome</title>
+    <link rel="stylesheet" th:href="@{/css/products.css}">
+    <link rel="stylesheet" th:href="@{/css/rag.css}">
+    <script defer th:src="@{/js/header.js}"></script>
+    <script defer th:src="@{/js/rag.js}"></script>
+</head>
+<body>
+<header th:replace="~{ai-products/fragments/common :: header('rag')}"></header>
+<section class="hero"><div class="wrap">
+    <small>ADMIN &nbsp; / &nbsp; RETRIEVAL QUALITY</small>
+    <h1>RAG Dashboard</h1>
+    <p th:if="${notice}" th:text="${notice}"></p>
+    <form th:if="${active}" th:action="@{/admin/rag}" method="get">
+        <label for="run">Saved evaluation</label>
+        <select id="run" name="run">
+            <option th:each="r : ${runs}" th:value="${r.id}" th:selected="${r.id == active.id}"
+                    th:text="|${r.model} · ${r.dataset} / ${r.split} · #${r.id}|"></option>
+        </select>
+        <button>View run</button>
+    </form>
+</div></section>
+<main th:if="${active}" class="wrap">
+    <div class="tiles">
+        <article class="panel"><small>Semantic hits @ 2</small><strong th:text="|${hits} / ${semanticCount}|"></strong>Hybrid retrieval</article>
+        <article class="panel"><small>Negatives rejected</small><strong th:text="|${rejected} / ${negatives}|"></strong>Including guard</article>
+        <article class="panel"><small>Scoring p95</small><strong th:text="|${p95} ms|"></strong>Embedding + cosine</article>
+        <article class="panel"><small>Failed cases</small><strong th:text="${failures}"></strong><span th:text="|Across ${cases.size()} cases|"></span></article>
+    </div>
+    <section class="panel">
+        <div class="row"><h2>Retrieval by language</h2><span class="chip" th:text="|${active.dimensions} dimensions · cutoff ${active.threshold}|"></span></div>
+        <p>Queries with the expected product in the first two results.</p>
+        <div class="chart">
+            <div th:each="lang : ${languages}">
+                <h3 th:text="${lang.name}"></h3>
+                <div class="bar"><span>Keyword</span><meter min="0" th:max="${lang.total}" th:value="${lang.keyword}"></meter><b th:text="|${lang.keyword}/${lang.total}|"></b></div>
+                <div class="bar"><span>Raw cosine</span><meter min="0" th:max="${lang.total}" th:value="${lang.raw}"></meter><b th:text="|${lang.raw}/${lang.total}|"></b></div>
+                <div class="bar"><span>Hybrid</span><meter min="0" th:max="${lang.total}" th:value="${lang.hybrid}"></meter><b th:text="|${lang.hybrid}/${lang.total}|"></b></div>
+            </div>
+        </div>
+        <p class="note" th:text="|Compared with raw cosine, hybrid retrieval gained ${gained} hits and lost ${lost}. Of the lost hits, ${cut} fell below the cutoff without a keyword match.|"></p>
+        <details><summary>Run details</summary>
+            <p th:text="|Recorded ${active.date} · Code ${active.code}|"></p>
+            <p th:text="|Model fingerprint · ${active.revision}|"></p>
+            <p th:text="|Catalog fingerprint · ${active.catalog}|"></p>
+            <p>Compare runs with the same catalog, dataset and split. Scoring excludes Qwen and database reads.</p>
+        </details>
+    </section>
+    <section class="panel">
+        <h2>Case explorer</h2>
+        <div class="filters">
+            <input id="query" type="search" aria-label="Search evaluation cases" placeholder="Search questions or products">
+            <select id="language" aria-label="Language"><option value="">All languages</option><option value="en">English</option><option value="de">German</option><option value="hu">Hungarian</option></select>
+            <select id="result" aria-label="Outcome"><option value="">All outcomes</option><option value="miss">Failed</option><option value="pass">Passed</option><option value="lost">Lost after raw search</option></select>
+            <output id="count" aria-live="polite" th:text="|${cases.size()} cases|"></output>
+        </div>
+        <details class="case" th:each="c : ${cases}" th:attr="data-lang=${c.language},data-hit=${c.hybridHit},data-raw=${c.rawHit}">
+            <summary><span class="tag" th:text="${c.language}"></span><span th:text="${c.question}"></span>
+                <span class="chip" th:classappend="${!c.hybridHit} ? 'miss'" th:text="${c.outcome()}"></span></summary>
+            <small th:text="|${c.id} · ${c.route} · ${#numbers.formatDecimal(c.scoringMs,1,2,'POINT')} ms|"></small>
+            <p>Expected <b th:text="${c.expected.isEmpty() ? 'No products' : #strings.listJoin(c.expected, ', ')}"></b><br>
+                Selected <b th:text="${c.selected.isEmpty() ? 'No products' : #strings.listJoin(c.selected, ', ')}"></b></p>
+            <div th:if="${c.route == 'Hybrid'}" class="scroll">
+                <table>
+                    <caption>Ranks by stage · A dash means the product did not enter that stage.</caption>
+                    <thead><tr><th>Product</th><th>Cosine</th><th>Raw</th><th>Eligible</th><th>Keyword</th><th>Cutoff</th><th>Fused</th><th>Final</th><th>Decision</th></tr></thead>
+                    <tbody><tr th:each="p : ${c.candidates}" th:classappend="${c.expected.contains(p.name)} ? 'target'">
+                        <th th:text="${p.name}"></th><td th:text="${#numbers.formatDecimal(p.cosine,1,4,'POINT')}"></td>
+                        <td th:each="n : ${ {p.rawRank,p.eligibleRank,p.lexicalRank,p.thresholdRank,p.fusedRank,p.finalRank} }" th:text="${n == 0 ? '–' : n}"></td>
+                        <td th:text="${p.reason()}"></td>
+                    </tr></tbody>
+                </table>
+            </div>
+            <p th:unless="${c.route == 'Hybrid'}">This route bypasses semantic ranking in chat.</p>
+        </details>
+    </section>
+</main>
+</body>
+</html>

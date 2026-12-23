@@ -42,6 +42,7 @@ public class SecurityConfig {
 
         http.authorizeHttpRequests(authorizeHttpRequests -> {
         	authorizeHttpRequests
+                .requestMatchers("/admin/rag", "/admin/rag/**").hasRole("ADMIN")
                 .requestMatchers("/employee/**", "/home", "/ai-products/**", "/api/ai/**").hasAnyRole("USER", "ADMIN")
                 .requestMatchers("/login").permitAll() // Allows access to the login page for all users
                 .requestMatchers("/uploads/**").denyAll()

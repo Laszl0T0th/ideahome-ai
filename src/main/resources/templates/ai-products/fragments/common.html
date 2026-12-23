@@ -16,6 +16,7 @@
         <div th:replace="~{login :: brand}"></div>
         <div class="links">
             <a th:href="@{/home}">Workspace</a>
+            <a th:if="${ragAdmin == true}" th:href="@{/admin/rag}">RAG Dashboard</a>
             <a th:if="${page != 'catalog'}" th:href="@{/ai-products}">Product catalog</a>
             <a th:if="${page != 'slides'}" th:href="@{/ai-products/presentation}"><img th:src="@{/images/alibabaCloud.png}" alt="Alibaba Cloud" width="26" height="26"> AI presentation ↗</a>
         </div>

@@ -92,6 +92,8 @@ public class ProductVectorIndex implements AutoCloseable {
         }
     }
 
+    String revision() { return model.revision; }
+
     public Map<Long, Double> scores(String query, List<ProductDto> products) {
         var current = snapshot;
         if (current.isEmpty() || products.isEmpty()) return Map.of();

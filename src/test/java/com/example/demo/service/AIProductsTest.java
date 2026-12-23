@@ -58,6 +58,39 @@ class AIProductsTest {
     }
 
     @Test
+    void dashboardRequiresAdminAndEscapesCases(@Autowired org.springframework.jdbc.core.JdbcTemplate jdbc) throws Exception {
+        var admin = user("manager").roles("ADMIN");
+        mvc.perform(get("/admin/rag")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/admin/rag").with(user("customer"))).andExpect(status().isForbidden());
+        mvc.perform(get("/admin/rag").with(admin)).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("reports are unavailable")));
+        jdbc.execute("""
+                CREATE TABLE rag_evaluation_runs(id BIGINT, recorded_at TIMESTAMP, dataset_version VARCHAR,
+                    partition_name VARCHAR, model_name VARCHAR, dimensions INT, revision VARCHAR, catalog_digest VARCHAR,
+                    code_revision VARCHAR, threshold DOUBLE, cases VARCHAR)
+                """);
+        try {
+            mvc.perform(get("/admin/rag").with(admin)).andExpect(status().isOk())
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("No saved evaluations")));
+            var candidate = new com.example.demo.service.ai.rag.EvaluationCase.Candidate("Lamp", .798, 1, 1, 0, 0, 0, 0);
+            var row = new com.example.demo.service.ai.rag.EvaluationCase("semantic-1", "hu", "semantic",
+                    "<script>test</script>", List.of("Lamp"), List.of(), "Hybrid", false, true, false, 10, List.of(candidate));
+            jdbc.update("INSERT INTO rag_evaluation_runs VALUES(1,CURRENT_TIMESTAMP,'demo-v1','test','E5',384,'rev','hash','code',.81,?)",
+                    new tools.jackson.databind.json.JsonMapper().writeValueAsString(List.of(row)));
+            var html = mvc.perform(get("/admin/rag?run=1").with(admin)).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(html).contains("Below threshold", "Hungarian", "0.7980", "&lt;script&gt;", "lost 1")
+                    .doesNotContain("<script>test");
+            mvc.perform(get("/admin/rag?run=2").with(admin)).andExpect(status().isNotFound());
+            mvc.perform(get("/ai-products").with(admin)).andExpect(content().string(org.hamcrest.Matchers.containsString("/admin/rag")));
+            mvc.perform(get("/ai-products").with(user("customer"))).andExpect(content().string(
+                    org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("/admin/rag"))));
+        } finally {
+            jdbc.execute("DROP TABLE rag_evaluation_runs");
+        }
+    }
+
+    @Test
     void catalogAndSlides() throws Exception {
         initializer.run();
         assertThat(repository.count()).isEqualTo(15);

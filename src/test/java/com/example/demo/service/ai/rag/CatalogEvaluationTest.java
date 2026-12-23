@@ -47,12 +47,17 @@ class CatalogEvaluationTest {
         config.setIndexing(Boolean.getBoolean("rag.index"));
         double threshold = Double.parseDouble(System.getProperty("rag.threshold", Double.toString(config.getThreshold())));
         config.setThreshold(-1);
+        var dataset = System.getProperty("rag.dataset", "demo-v1");
+        var split = System.getProperty("rag.split", "development");
+        var report = new ArrayList<EvaluationCase>();
+        String revision;
         var latencies = new ArrayList<Long>();
         var ranks = new TreeMap<String, List<Double>>();
         var metrics = new TreeMap<String, List<Integer>>();
         try (var index = new ProductVectorIndex(config, catalog, db)) {
             index.reload();
             assertThat(index.scores("lamp", products)).hasSize(products.size()).isNotEmpty();
+            revision = index.revision();
             var first = products.getFirst();
             var changed = new ProductDto(first.id(), first.name(), first.description() + " changed", first.price(),
                     first.category(), first.stock(), first.imageUrl());
@@ -61,7 +66,7 @@ class CatalogEvaluationTest {
                     first.category(), 0, first.imageUrl());
             assertThat(index.scores("lamp", List.of(repriced))).containsKey(first.id());
             db.query("""
-                    SELECT * FROM rag_evaluation_cases WHERE dataset_version='demo-v1'
+                    SELECT * FROM rag_evaluation_cases WHERE dataset_version=?
                     AND partition_name=? ORDER BY case_id
                     """, rs -> {
                 var query = rs.getString("question");
@@ -73,20 +78,23 @@ class CatalogEvaluationTest {
                 long start = System.nanoTime();
                 var scores = index.scores(query, products);
                 latencies.add(System.nanoTime() - start);
-                var nearest = products.stream().sorted(Comparator.<ProductDto>comparingDouble(
-                        p -> scores.get(p.id())).reversed()).limit(2).toList();
+                assertThat(scores).as("Vector coverage").hasSize(products.size());
+                var all = products.stream().sorted(Comparator.<ProductDto>comparingDouble(
+                        p -> scores.get(p.id())).reversed()).toList();
+                var nearest = all.stream().limit(2).toList();
                 double best = scores.get(nearest.getFirst().id());
                 if (Boolean.getBoolean("rag.detail")) System.out.printf(Locale.ROOT, "%s %.4f %.4f%n",
                         rs.getString("case_id"), best, best - scores.get(nearest.getLast().id()));
-                scores.values().removeIf(score -> score < threshold);
+                var stages = new ArrayList<ProductSearchService.Stages>();
+                var hits = new HashMap<String, Boolean>();
                 var keyword = search.find(query, products, prior);
                 var hybrid = search.find(query, products, prior, (text,items) -> {
                     var allowed = new HashMap<Long, Double>();
                     for (var item : items) {
-                        if (scores.containsKey(item.id())) allowed.put(item.id(), scores.get(item.id()));
+                        if (scores.get(item.id()) >= threshold) allowed.put(item.id(), scores.get(item.id()));
                     }
                     return allowed;
-                });
+                }, stages::add);
                 var group = scenario.equals("semantic") ? rs.getString("language_code") : scenario;
                 for (var result : Map.of("keyword", keyword, "semantic", nearest, "hybrid", hybrid).entrySet()) {
                     var names = result.getValue().stream().map(p -> labels.get(p.imageUrl())).toList();
@@ -97,12 +105,40 @@ class CatalogEvaluationTest {
                     }
                     boolean hit = expected.isEmpty() ? names.isEmpty() : names.containsAll(expected);
                     if (scenario.equals("price") && !expected.isEmpty()) hit = names.indexOf(expected.getFirst()) == 0;
+                    hits.put(result.getKey(), hit);
                     metrics.computeIfAbsent(group + "-" + result.getKey(), k -> new ArrayList<>()).add(hit ? 1 : 0);
                 }
-            }, System.getProperty("rag.split", "development"));
+                var stage = stages.isEmpty() ? new ProductSearchService.Stages("Invalid input",
+                        List.of(), List.of(), List.of()) : stages.getFirst();
+                boolean permitted = guard.allowed(query);
+                var selected = permitted ? hybrid : List.<ProductDto>of();
+                var candidates = new ArrayList<EvaluationCase.Candidate>();
+                var eligible = all.stream().filter(p -> stage.eligible().contains(p.id())).toList();
+                for (var product : all) {
+                    long id = product.id();
+                    int rank = eligible.indexOf(product) + 1;
+                    var score = scores.get(id);
+                    candidates.add(new EvaluationCase.Candidate(labels.get(product.imageUrl()), score,
+                            candidates.size() + 1, rank, stage.lexical().indexOf(id) + 1,
+                            score >= threshold ? rank : 0, stage.ranked().indexOf(id) + 1, selected.indexOf(product) + 1));
+                }
+                report.add(new EvaluationCase(rs.getString("case_id"), rs.getString("language_code"), scenario,
+                        query, expected, selected.stream().map(p -> labels.get(p.imageUrl())).toList(),
+                        permitted ? stage.route() : "Guard", hits.get("keyword"), hits.get("semantic"),
+                        hits.get("hybrid"), latencies.getLast() / 1e6, candidates));
+            }, dataset, split);
         }
         assertThat(metrics).isNotEmpty();
-        for (String scenario : List.of("price", "comparison", "followup")) {
+        if (Boolean.getBoolean("rag.save")) {
+            var digest = HexFormat.of().formatHex(Vectors.digest().digest(json.writeValueAsBytes(products)));
+            db.update("""
+                    INSERT INTO rag_evaluation_runs
+                    (dataset_version, partition_name, model_name, dimensions, revision, catalog_digest,
+                     code_revision, threshold, cases) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, dataset, split, config.getModel(), config.getDimensions(), revision, digest,
+                    System.getProperty("rag.commit", "local"), threshold, json.writeValueAsString(report));
+        }
+        if (dataset.equals("demo-v1")) for (String scenario : List.of("price", "comparison", "followup")) {
             assertThat(metrics.get(scenario + "-hybrid")).as(scenario).containsOnly(1);
         }
         latencies.sort(null);
