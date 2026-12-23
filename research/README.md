@@ -1,42 +1,17 @@
-# Helyi AI-kísérletek
+# Local AI experiments
 
-A Java-projekt testvérkönyvtára. A virtuális környezet Python 3.12-t, CUDA 12.8-hoz készült PyTorch 2.11.0-t és NumPy-t használ. A pontos csomagverziók a requirements.txt-ben vannak. A nanochat forrásának azonosítója 92d63d4e8bb4df75c3b71618f31ddde2378b2bcd.
+These scripts let you compare two Qwen models and train a small model to
+recognize questions about prices and stock.
 
-## Indítás
+## Set up a new workspace
 
-Ebből a könyvtárból futtasd a `./start-local.sh` parancsot. A terminálban Ctrl+C állítja le a két helyi folyamatot. Ha valamelyik port már foglalt, vizsgáld meg az ollama.log és a serve.log végét. Nincs automatikus rendszerindítás.
+You need Linux x86-64, Python 3.12 with `venv`, and an NVIDIA driver.
+The scripts use PyTorch 2.11.0 for CUDA 12.8 and NumPy.
+See [requirements.txt](requirements.txt) for the package versions.
 
-A java-demo IntelliJ futtatási konfigurációjában egyszerre egy aktív Spring-profilt válassz.
-
-| Profil | Funkció |
-| --- | --- |
-| ollama | A 11434-es porton a Qwen2.5 3B kapja a katalógusrészletet és az előzményeket. A kisebb változatot az APP_OLLAMA_MODEL=qwen2.5:1.5b beállítás választja ki. |
-| nanochat | A 11435-ös porton a saját modell az utolsó kérdést osztályozza CPU-n. A termék nevét, árát és készletét a Java-kód adja a katalógusból. |
-| local-ai | Előre formázott tesztválasz. |
-
-A webalkalmazás meglévő adatbázis- és bejelentkezési beállításai változatlanok. A két kiszolgáló csak a helyi gépen érhető el.
-
-## Kísérletek
-
-```bash
-.venv/bin/python benchmark.py
-.venv/bin/python compare.py
-CUDA_VISIBLE_DEVICES="" .venv/bin/python intent.py evaluate
-```
-
-A benchmark azonos 2048 × 2048-as FP32 mátrixokat szoroz. Három bemelegítő futás után tíz ismétlés mediánját írja ki, adatátvitel nélkül. Ezután egy kis neurális hálót tanít az XOR feladatra. A compare.py futó Ollamát igényel és a mérés végén kiüríti a vizsgált modelleket a memóriából.
-
-A saját kétblokkos Transformer a nanochat GPT-kódját használja. Az utolsó pozíció három kimenete az ár, készlet és egyéb osztályokhoz tartozik. A tanítóhalmaz 21 magyar mondatsablon és öt terméknév 105 kombinációja. Az első 15 szót használja. A hat ellenőrző kérdés csak működési próba. A tanítás felülírja az intent.pt fájlt, az új súlyokat a szerver újraindításkor olvassa be.
-
-```bash
-NANOCHAT_DTYPE=float32 .venv/bin/python intent.py train
-```
-
-A mérések nyers eredményei a benchmark.log, compare.log és train.log fájlokban találhatók. A CPU-n végzett kiértékeléshez a CUDA_VISIBLE_DEVICES üres értéke biztosítja a CPU-s számítási módot.
-
-## Új környezet létrehozása
-
-A GitHubon csak a forráskód szerepel. A java-demo gyökeréből az alábbi parancsokkal hozható létre egy új, külön munkakönyvtár. Python 3.12, venv, NVIDIA-driver és Linux x86-64 szükséges. A meglévő környezetet ne írd felül.
+Start in the Java project root. These commands create a separate folder next
+to the project. If `../ai-research` already exists, skip this step to keep
+your local files.
 
 ```bash
 cp -r research ../ai-research
@@ -48,10 +23,81 @@ git -C nanochat checkout 92d63d4e8bb4df75c3b71618f31ddde2378b2bcd
 NANOCHAT_DTYPE=float32 .venv/bin/python intent.py train
 ```
 
-Az Ollama Linux amd64 kiadását bontsd ki az ollama alkönyvtárba, vagy használd a már telepített Ollamát. Indítsd el a kiszolgálót, majd töltsd le a qwen2.5:1.5b és qwen2.5:3b modelleket az ollama pull paranccsal.
+Extract Ollama for Linux amd64 into the `ollama` folder inside `ai-research`.
+The start script expects to find it at `./ollama/bin/ollama`.
+
+## Start the local servers
+
+Run `./start-local.sh` from `ai-research`. Keep the terminal open.
+In a second terminal, go to the same folder and download both models.
+
+```bash
+./ollama/bin/ollama pull qwen2.5:1.5b
+./ollama/bin/ollama pull qwen2.5:3b
+```
+
+Both servers accept connections only from your computer. If a port is busy,
+check the last lines of `ollama.log` and `serve.log`. Press Ctrl+C in the
+first terminal to stop both servers. They do not start automatically at boot.
+
+In IntelliJ, choose one active Spring profile in the Java run configuration.
+Keep your existing database and login settings.
+
+| Profile | What it does |
+| --- | --- |
+| `ollama` | Sends selected products and chat history to Qwen2.5 3B on port 11434. Set `APP_OLLAMA_MODEL=qwen2.5:1.5b` to use the smaller model. |
+| `nanochat` | The server on port 11435 classifies the latest question on the CPU. Java gets the product name, price and stock from the catalog. |
+| `local-ai` | Returns a preset test reply. |
+
+## Run the experiments
+
+Run these commands from `ai-research`.
+
+```bash
+.venv/bin/python benchmark.py
+.venv/bin/python compare.py
+CUDA_VISIBLE_DEVICES="" .venv/bin/python intent.py evaluate
+```
+
+- `benchmark.py` multiplies the same 2048 × 2048 FP32 matrices in each test.
+  After three warm-up runs, it reports the median time for ten runs.
+  This time excludes data transfers. It then trains a small neural network on XOR.
+- `compare.py` needs a running Ollama server. It unloads the models from
+  memory when the test ends.
+- `intent.py evaluate` checks six sample questions. This is a quick check.
+  It cannot tell you how well the model handles new questions in general.
+  Setting `CUDA_VISIBLE_DEVICES` to an empty string forces the test to use the CPU.
+
+The raw logs are `benchmark.log`, `compare.log` and `train.log`.
+
+## Train the question classifier again
+
+The model uses two Transformer blocks from nanochat's GPT code. It reads
+the first 15 words and uses the final position to choose one of three labels
+(`price`, `stock` or `other`). Training uses 105 examples made from
+21 Hungarian sentence patterns and five product names.
+
+```bash
+NANOCHAT_DTYPE=float32 .venv/bin/python intent.py train
+```
+
+Training replaces `intent.pt`. Restart the server to load the new model.
 
 ## AI Research Dashboard
 
-A compare.py a results/comparison.json fájlt, az intent.py train a results/training.json fájlt frissíti. A report.py mindkettőhöz szükséges. Új verzió átvételekor a java-demo gyökeréből a `cp research/{compare,intent,report}.py ../ai-research/` paranccsal frissíthetők a szkriptek, ha nincs helyi módosításod.
+Both scripts need `report.py`. To update an existing workspace, run
+`cp research/{compare,intent,report}.py ../ai-research/` from the Java
+project root. This replaces all three scripts, so save any local edits first.
 
-A saját eredménykönyvtárhoz állítsd a Python AI_RESEARCH_DIR és a Spring APP_RESEARCH_DIRECTORY változóját ugyanarra az abszolút útvonalra. Adminisztrátorként az /admin/research oldalon a Refresh results gomb betölti a legutóbbi mentést. Az Example felirat a beépített mintamérést jelzi. Az újramérés az előző eredményt cseréli le.
+Each run replaces the previous result for that experiment.
+
+| Command | File it updates |
+| --- | --- |
+| `compare.py` | `results/comparison.json` |
+| `intent.py train` | `results/training.json` |
+
+To use a different results folder, set `AI_RESEARCH_DIR` in Python and
+`APP_RESEARCH_DIRECTORY` in Spring to the same absolute path.
+
+Sign in as an administrator, open `/admin/research` and click **Refresh results**.
+The **Example** label means the dashboard is showing sample data.

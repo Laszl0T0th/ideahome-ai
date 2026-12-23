@@ -127,26 +127,47 @@ providers. The Qwen adapter tests bind a temporary HTTP server to
 
 ## AI Research Dashboard
 
-Sign in as ADMIN, open the product catalog and choose **AI Research**, or go to
-`/admin/research`. The dashboard and both read-only endpoints require ADMIN.
+Sign in with the ADMIN role. Open the product catalog and choose **AI Research**,
+or go to `/admin/research`. Only admins can view the dashboard or use its two
+read-only endpoints.
 
-* Hardware samples refresh every three seconds while the page is visible.
-  CPU and RAM refer to the Java host. RAM shows total minus free memory, which
-  can include caches. NVIDIA telemetry uses GPU 0 via /usr/bin/nvidia-smi on
-  Linux. Missing GPU readings are displayed as unavailable. Pause freezes the
-  browser chart. The last 30 readings are held in the tab.
-* Select latency, decode throughput or exact format. Each model answers five
-  Hungarian price questions after warm-up. Throughput divides total generated
-  tokens by total decode seconds. Exact format requires just the price digits.
-  Open Individual samples to inspect response times and output lengths.
-* Move the training slider to inspect each step, or disable the logarithmic
-  scale. Peak GPU memory is the PyTorch allocator peak during training.
-* Run the scripts in [research](research/README.md) and select Refresh results.
-  The server reads training.json and comparison.json independently from
-  `../ai-research/results` relative to the Java working directory. Set
-  `APP_RESEARCH_DIRECTORY` to override it. Each absent report uses a labeled
-  packaged example from a measured run. Unreadable reports show an error.
-  No chat messages, catalog history or access keys are included in reports.
+### Monitor hardware
 
-To verify NVIDIA access from the Java process, run
+The page updates every three seconds while it is visible. The browser tab keeps
+the last 30 readings. Click **Pause** to freeze the chart.
+
+CPU and RAM readings come from the computer that runs Java. RAM usage is total
+memory minus free memory, so it can include cached data. On Linux, the app runs
+`/usr/bin/nvidia-smi` to read data from NVIDIA GPU 0. If it cannot get a reading,
+the dashboard marks it as unavailable.
+
+To check whether Java can access the GPU, run
 `mvn -Dtest=ResearchControllerTest -Dresearch.gpu=true test`.
+
+### Compare models
+
+After a warm-up, each model answers five price questions in Hungarian.
+Choose a measure to compare the results.
+
+* **Latency** shows how long the model took to reply.
+* **Decode throughput** shows how many tokens the model produced per second.
+  The calculation uses the total token count and the total time spent decoding.
+* **Exact format** shows the percentage of replies that contain only the requested price digits.
+
+Open **Individual samples** to see the response time and length of each reply.
+
+### Review training
+
+Move the slider to see each training step. You can turn off the logarithmic
+scale. Peak GPU memory shows the most GPU memory PyTorch allocated during training.
+
+### Load your results
+
+Run the [research scripts](research/README.md) and click **Refresh results**.
+The server reads `training.json` and `comparison.json` separately. By default,
+it looks in `../ai-research/results` relative to the Java working directory.
+Set `APP_RESEARCH_DIRECTORY` to use a different folder.
+
+If a file is missing, the dashboard shows a saved run marked **Example** for
+that report. If a file exists but cannot be read, the dashboard shows an error.
+Reports exclude chat messages, catalog history and access keys.
