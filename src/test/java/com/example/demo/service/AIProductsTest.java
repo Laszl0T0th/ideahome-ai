@@ -5,6 +5,8 @@ import com.example.demo.dto.ProductDto;
 import com.example.demo.repository.ProductRepository;
 import com.example.demo.service.ai.AIProvider;
 import com.example.demo.service.ai.ProductSearchService;
+import com.example.demo.service.ai.RankingSettings;
+import com.example.demo.service.ai.rag.EvaluationCase.RankingResult;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -73,8 +75,10 @@ class AIProductsTest {
             mvc.perform(get("/admin/rag").with(admin)).andExpect(status().isOk())
                     .andExpect(content().string(org.hamcrest.Matchers.containsString("No saved evaluations")));
             var candidate = new com.example.demo.service.ai.rag.EvaluationCase.Candidate("Lamp", .798, 1, 1, 0, 0, 0, 0);
+            var variants = List.of(new RankingResult(RankingSettings.DEFAULT, List.of()),
+                    new RankingResult(new RankingSettings(.4, .6, 10), List.of()));
             var row = new com.example.demo.service.ai.rag.EvaluationCase("semantic-1", "hu", "semantic",
-                    "<script>test</script>", List.of("Lamp"), List.of(), "Hybrid", false, true, false, 10, List.of(candidate));
+                    "<script>test</script>", List.of("Lamp"), List.of(), "Hybrid", false, true, false, 10, List.of(candidate), variants);
             jdbc.update("INSERT INTO rag_evaluation_runs VALUES(1,CURRENT_TIMESTAMP,'demo-v1','test','E5',384,'rev','hash','code',.81,?)",
                     new tools.jackson.databind.json.JsonMapper().writeValueAsString(List.of(row)));
             var html = mvc.perform(get("/admin/rag?run=1").with(admin)).andExpect(status().isOk())
@@ -82,6 +86,23 @@ class AIProductsTest {
             assertThat(html).contains("Below threshold", "Hungarian", "0.7980", "&lt;script&gt;", "lost 1")
                     .doesNotContain("<script>test");
             mvc.perform(get("/admin/rag?run=2").with(admin)).andExpect(status().isNotFound());
+            mvc.perform(get("/admin/rag?run=1&cutoff=0.79").with(admin)).andExpect(status().isBadRequest());
+            var negative = new com.example.demo.service.ai.rag.EvaluationCase("neg-1", "en", "negative",
+                    "Directions", List.of(), List.of(), "Hybrid", true, false, true, 11, List.of(
+                    new com.example.demo.service.ai.rag.EvaluationCase.Candidate("Lamp", .70, 1, 1, 0, 0, 0, 0)), variants);
+            var data = new tools.jackson.databind.json.JsonMapper().writeValueAsString(List.of(row, negative));
+            for (int id : List.of(2,3)) {
+                jdbc.update("INSERT INTO rag_evaluation_runs VALUES(?,CURRENT_TIMESTAMP,'demo-v1','development',?,384,'rev','hash','code',.81,?)",
+                        id, "E5-" + id, data);
+            }
+            mvc.perform(get("/admin/rag?run=2&against=1").with(admin)).andExpect(status().isBadRequest());
+            mvc.perform(get("/admin/rag?run=2&cutoff=NaN").with(admin)).andExpect(status().isBadRequest());
+            var preview = mvc.perform(get("/admin/rag?run=2&against=3&cutoff=0.79&margin=0.01").with(admin))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertThat(preview).contains("Run comparison", "Hybrid ranking", "0.4 / 0.6", "Shortlists at the saved cutoff", "Adaptive search", "Changed shortlists (1)",
+                    "E5-3", "&lt;script&gt;").doesNotContain("<script>test");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM rag_evaluation_runs WHERE threshold=.81", Integer.class))
+                    .isEqualTo(3);
             mvc.perform(get("/ai-products").with(admin)).andExpect(content().string(org.hamcrest.Matchers.containsString("/admin/rag")));
             mvc.perform(get("/ai-products").with(user("customer"))).andExpect(content().string(
                     org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("/admin/rag"))));

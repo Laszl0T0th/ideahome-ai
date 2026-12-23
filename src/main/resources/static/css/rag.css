@@ -55,3 +55,11 @@ thead { background:#173c4a; color:white }
     .case .chip { grid-column:3; justify-self:start }
     .tiles small { font-size:13px }
 }
+.controls { display:flex; flex-wrap:wrap; gap:12px; align-items:center; max-width:100% }
+.controls select { max-width:100%; padding:9px }
+.controls label { color:#39545e; font-weight:600 }
+.controls input { width:108px; margin-left:6px; padding:9px }
+.controls button { padding:11px 18px }
+.change { margin-top:14px; padding-top:12px; border-top:1px solid #bbd7d9 }
+.change .chip { display:inline-block }
+#calibration { scroll-margin-top:12px }

@@ -5,6 +5,9 @@ import com.example.demo.dto.ProductDto;
 import com.example.demo.service.ProductService;
 import com.example.demo.service.ai.AIProductGuardService;
 import com.example.demo.service.ai.ProductSearchService;
+import com.example.demo.service.ai.RankingExperiment;
+import com.example.demo.service.ai.RankingSettings;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,17 +41,29 @@ class CatalogEvaluationTest {
         when(catalog.getProducts()).thenReturn(products);
         var settings = new AIProperties();
         settings.setMaxProducts(2);
-        var search = new ProductSearchService(settings);
+        var baseline = new RankingSettings(Double.parseDouble(System.getProperty("rag.keywordWeight", "0.60")),
+                Double.parseDouble(System.getProperty("rag.semanticWeight", "0.40")),
+                Integer.parseInt(System.getProperty("rag.rrfK", "10")));
+        var search = new ProductSearchService(settings, baseline);
         var guard = new AIProductGuardService();
         var config = new RagProperties();
         config.setDirectory(java.nio.file.Path.of(System.getProperty("rag.directory", "models/e5")));
         config.setModel(System.getProperty("rag.model", config.getModel()));
         config.setDimensions(Integer.getInteger("rag.dimensions", config.getDimensions()));
+        config.setMultilingual(Boolean.getBoolean("rag.multilingual"));
         config.setIndexing(Boolean.getBoolean("rag.index"));
         double threshold = Double.parseDouble(System.getProperty("rag.threshold", Double.toString(config.getThreshold())));
         config.setThreshold(-1);
         var dataset = System.getProperty("rag.dataset", "demo-v1");
-        var split = System.getProperty("rag.split", "development");
+        var split = System.getProperty("rag.split", dataset.equals("demo-v2") ? "test" : "development");
+        if (dataset.equals("demo-v2")) assertThat(split).as("demo-v2 is held out").isEqualTo("test");
+        var alternatives = new LinkedHashMap<RankingSettings, ProductSearchService>();
+        if ("development".equals(split)) {
+            for (int percent : List.of(60, 50, 40, 30)) {
+                var weights = new RankingSettings(percent / 100.0, (100 - percent) / 100.0, baseline.rrfK());
+                if (!weights.equals(baseline)) alternatives.put(weights, new ProductSearchService(settings, weights));
+            }
+        }
         var report = new ArrayList<EvaluationCase>();
         String revision;
         var latencies = new ArrayList<Long>();
@@ -57,6 +72,8 @@ class CatalogEvaluationTest {
         try (var index = new ProductVectorIndex(config, catalog, db)) {
             index.reload();
             assertThat(index.scores("lamp", products)).hasSize(products.size()).isNotEmpty();
+            assertThat(index.translationCount()).as("Localized vector coverage")
+                    .isEqualTo(config.isMultilingual() ? products.size() * 3 : 0);
             revision = index.revision();
             var first = products.getFirst();
             var changed = new ProductDto(first.id(), first.name(), first.description() + " changed", first.price(),
@@ -88,23 +105,23 @@ class CatalogEvaluationTest {
                 var stages = new ArrayList<ProductSearchService.Stages>();
                 var hits = new HashMap<String, Boolean>();
                 var keyword = search.find(query, products, prior);
-                var hybrid = search.find(query, products, prior, (text,items) -> {
+                BiFunction<String, List<ProductDto>, Map<Long, Double>> semantic = (text,items) -> {
                     var allowed = new HashMap<Long, Double>();
                     for (var item : items) {
                         if (scores.get(item.id()) >= threshold) allowed.put(item.id(), scores.get(item.id()));
                     }
                     return allowed;
-                }, stages::add);
+                };
+                var hybrid = search.find(query, products, prior, semantic, stages::add);
                 var group = scenario.equals("semantic") ? rs.getString("language_code") : scenario;
                 for (var result : Map.of("keyword", keyword, "semantic", nearest, "hybrid", hybrid).entrySet()) {
                     var names = result.getValue().stream().map(p -> labels.get(p.imageUrl())).toList();
                     if (!guard.allowed(query)) names = List.of();
                     if (scenario.equals("semantic")) {
-                        int rank = names.indexOf(expected.getFirst()) + 1;
+                        int rank = EvaluationCase.relevantRank(expected, names);
                         ranks.computeIfAbsent(result.getKey(), k -> new ArrayList<>()).add(rank == 0 ? 0.0 : 1.0 / rank);
                     }
-                    boolean hit = expected.isEmpty() ? names.isEmpty() : names.containsAll(expected);
-                    if (scenario.equals("price") && !expected.isEmpty()) hit = names.indexOf(expected.getFirst()) == 0;
+                    boolean hit = EvaluationCase.passes(scenario, expected, names);
                     hits.put(result.getKey(), hit);
                     metrics.computeIfAbsent(group + "-" + result.getKey(), k -> new ArrayList<>()).add(hit ? 1 : 0);
                 }
@@ -122,20 +139,43 @@ class CatalogEvaluationTest {
                             candidates.size() + 1, rank, stage.lexical().indexOf(id) + 1,
                             score >= threshold ? rank : 0, stage.ranked().indexOf(id) + 1, selected.indexOf(product) + 1));
                 }
+                var rankings = new ArrayList<EvaluationCase.RankingResult>();
+                var names = selected.stream().map(p -> labels.get(p.imageUrl())).toList();
+                rankings.add(new EvaluationCase.RankingResult(baseline, names));
+                alternatives.forEach((weights, engine) -> {
+                    var ranked = permitted ? engine.find(query, products, prior, semantic) : List.<ProductDto>of();
+                    rankings.add(new EvaluationCase.RankingResult(weights,
+                            ranked.stream().map(p -> labels.get(p.imageUrl())).toList()));
+                });
                 report.add(new EvaluationCase(rs.getString("case_id"), rs.getString("language_code"), scenario,
-                        query, expected, selected.stream().map(p -> labels.get(p.imageUrl())).toList(),
+                        query, expected, names,
                         permitted ? stage.route() : "Guard", hits.get("keyword"), hits.get("semantic"),
-                        hits.get("hybrid"), latencies.getLast() / 1e6, candidates));
+                        hits.get("hybrid"), latencies.getLast() / 1e6, candidates, rankings));
             }, dataset, split);
         }
         assertThat(metrics).isNotEmpty();
+        if (dataset.equals("demo-v2")) {
+            assertThat(report).hasSize(150);
+            for (var lang : List.of("en", "de", "hu")) {
+                var rows = report.stream().filter(c -> lang.equals(c.language())).toList();
+                assertThat(rows).hasSize(50);
+                var negative = rows.stream().filter(c -> c.scenario().equals("negative")).toList();
+                assertThat(negative).hasSize(20);
+                System.out.println(lang + " rejected " + negative.stream().filter(EvaluationCase::hybridHit).count() + "/20");
+            }
+        }
+        var trials = RankingExperiment.summarize(report);
+        assertThat(trials).hasSize(1 + alternatives.size());
+        trials.forEach(trial -> System.out.println("Ranking " + trial));
+        if ("development".equals(split))
+            System.out.println("Selected " + RankingExperiment.chooseDevelopment(trials).settings());
         if (Boolean.getBoolean("rag.save")) {
             var digest = HexFormat.of().formatHex(Vectors.digest().digest(json.writeValueAsBytes(products)));
             db.update("""
                     INSERT INTO rag_evaluation_runs
                     (dataset_version, partition_name, model_name, dimensions, revision, catalog_digest,
                      code_revision, threshold, cases) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """, dataset, split, config.getModel(), config.getDimensions(), revision, digest,
+                    """, dataset, split, config.getModel() + (config.isMultilingual() ? " [EN+DE+HU]" : ""), config.getDimensions(), revision, digest,
                     System.getProperty("rag.commit", "local"), threshold, json.writeValueAsString(report));
         }
         if (dataset.equals("demo-v1")) for (String scenario : List.of("price", "comparison", "followup")) {

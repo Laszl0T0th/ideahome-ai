@@ -19,15 +19,21 @@ class MySqlStorageTest {
             mysql.start();
             var source = new DriverManagerDataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword());
             var jdbc = new JdbcTemplate(source);
-            jdbc.execute("CREATE TABLE demo_products(id BIGINT PRIMARY KEY)");
-            jdbc.update("INSERT INTO demo_products VALUES (1)");
+            jdbc.execute("CREATE TABLE demo_products(id BIGINT PRIMARY KEY, name VARCHAR(255), category VARCHAR(255), description VARCHAR(2000), image_url VARCHAR(255))");
+            jdbc.update("INSERT INTO demo_products VALUES (1,'Lamp','Lighting','Color','/images/philips-lampe.png')");
             var migration = new ResourceDatabasePopulator(new FileSystemResource("db/001-rag.sql"),
                     new FileSystemResource("db/002-demo-evaluation.sql"),
                     new FileSystemResource("db/003-evaluation-products.sql"),
-                    new FileSystemResource("db/004-rag-evaluation-runs.sql"));
+                    new FileSystemResource("db/004-rag-evaluation-runs.sql"),
+                    new FileSystemResource("db/005-demo-v2.sql"),
+                    new FileSystemResource("db/006-product-search-texts.sql"));
             migration.setSqlScriptEncoding("UTF-8");
             migration.execute(source);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM rag_evaluation_cases", Integer.class)).isEqualTo(185);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM rag_evaluation_cases", Integer.class)).isEqualTo(335);
+            assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT question) FROM rag_evaluation_cases WHERE dataset_version='demo-v2'", Integer.class)).isEqualTo(150);
+            assertThat(LocalizedDocuments.load(jdbc,"passage: ")).containsOnlyKeys("en","de","hu");
+            jdbc.update("UPDATE demo_products SET description='New version' WHERE id=1");
+            assertThat(LocalizedDocuments.load(jdbc,"passage: ")).isEmpty();
             String insert = """
                     INSERT INTO product_embeddings(product_id,model_name,revision,dimensions,content_hash,embedding)
                     VALUES (1,'local',?,?,?,?)
@@ -43,6 +49,7 @@ class MySqlStorageTest {
                         .isInstanceOf(DataAccessException.class);
             }
             jdbc.update("DELETE FROM demo_products WHERE id=1");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM product_search_texts", Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM product_embeddings", Integer.class)).isZero();
         }
     }

@@ -14,6 +14,7 @@ if (filters) {
             const text = row.querySelector('summary').textContent + ' ' + row.querySelector('p').textContent;
             row.hidden = (language.value && language.value !== row.dataset.lang)
                 || (result.value === 'pass' && !hit) || (result.value === 'miss' && hit)
+                || (result.value === 'false-positive' && (hit || row.dataset.scenario !== 'negative'))
                 || (result.value === 'lost' && !lost) || !text.toLowerCase().includes(term);
             if (!row.hidden) visible++;
         }

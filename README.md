@@ -5,9 +5,11 @@ IdeaHome is a Spring Boot application for browsing smart home products, comparin
 The catalog, presentation and employee directory work without an AI account.
 
 [Hybrid retrieval and evaluation](RAG.md) combines local multilingual E5 embeddings
-with keyword search. MySQL 8 stores model-specific vectors and 185 English, German
+with keyword search. MySQL 8 stores model-specific vectors and 335 English, German
 and Hungarian evaluation cases. Java computes cosine similarity and fuses ranks
 before the assistant sends current product facts to Qwen.
+
+The [optional multilingual catalog](RAG.md#multilingual-catalog-experiment) adds 45 search documents. It improved Hungarian retrieval in the demo but also increased false positives, so it is disabled by default.
 
 Administrators can inspect [saved retrieval evaluations](RAG.md#admin-rag-dashboard) by language, model and individual product rank.
 

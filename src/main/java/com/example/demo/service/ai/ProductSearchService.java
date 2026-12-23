@@ -2,7 +2,8 @@ package com.example.demo.service.ai;
 
 import com.example.demo.config.AIProperties;
 import com.example.demo.dto.ProductDto;
-import lombok.RequiredArgsConstructor;
+import com.example.demo.service.ai.rag.RagProperties;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -12,10 +13,25 @@ import java.util.regex.Pattern;
 import java.util.function.BiFunction;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class ProductSearchService {
     private final AIProperties settings;
+    private final RankingSettings ranking;
+
+    public ProductSearchService(AIProperties settings) {
+        this(settings, RankingSettings.DEFAULT);
+    }
+
+    @Autowired
+    public ProductSearchService(AIProperties settings, RagProperties rag) {
+        this(settings, rag.getRanking());
+    }
+
+    public ProductSearchService(AIProperties settings, RankingSettings ranking) {
+        this.settings = settings;
+        this.ranking = ranking;
+    }
+
     private static final int MIN_SCORE = 15;
     private static final Set<String> STOP_WORDS = tokens(
             "und oder mit für ein eine einer einem das der die ist sind von auf in den " +
@@ -286,7 +302,7 @@ public class ProductSearchService {
         if (!scores.isEmpty() || diagnostics != null) {
             lexical = matches.stream().filter(m -> m.score() >= MIN_SCORE || general)
                     .sorted(order).map(m -> m.product().id()).toList();
-            if (!scores.isEmpty()) order = HybridRanker.order(lexical, scores, m -> m.product().id());
+            if (!scores.isEmpty()) order = HybridRanker.order(lexical, scores, m -> m.product().id(), ranking);
         }
         var ranked = matches.stream()
                 .filter(m -> m.score() >= MIN_SCORE || general || scores.containsKey(m.product().id())

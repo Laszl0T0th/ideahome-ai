@@ -33,37 +33,136 @@
     </div>
     <section class="panel">
         <div class="row"><h2>Retrieval by language</h2><span class="chip" th:text="|${active.dimensions} dimensions · cutoff ${active.threshold}|"></span></div>
-        <p>Queries with the expected product in the first two results.</p>
+        <p>Semantic queries with at least one accepted product in the first two results.</p>
         <div class="chart">
             <div th:each="lang : ${languages}">
                 <h3 th:text="${lang.name}"></h3>
                 <div class="bar"><span>Keyword</span><meter min="0" th:max="${lang.total}" th:value="${lang.keyword}"></meter><b th:text="|${lang.keyword}/${lang.total}|"></b></div>
                 <div class="bar"><span>Raw cosine</span><meter min="0" th:max="${lang.total}" th:value="${lang.raw}"></meter><b th:text="|${lang.raw}/${lang.total}|"></b></div>
                 <div class="bar"><span>Hybrid</span><meter min="0" th:max="${lang.total}" th:value="${lang.hybrid}"></meter><b th:text="|${lang.hybrid}/${lang.total}|"></b></div>
+                <small th:if="${lang.negatives > 0}" th:text="|Negatives rejected · ${lang.rejected}/${lang.negatives}|"></small>
             </div>
         </div>
         <p class="note" th:text="|Compared with raw cosine, hybrid retrieval gained ${gained} hits and lost ${lost}. Of the lost hits, ${cut} fell below the cutoff without a keyword match.|"></p>
         <details><summary>Run details</summary>
             <p th:text="|Recorded ${active.date} · Code ${active.code}|"></p>
+            <p th:text="|Keyword / semantic · ${savedWeights.label()} · RRF k = ${savedWeights.rrfK}|"></p>
             <p th:text="|Model fingerprint · ${active.revision}|"></p>
             <p th:text="|Catalog fingerprint · ${active.catalog}|"></p>
             <p>Compare runs with the same catalog, dataset and split. Scoring excludes Qwen and database reads.</p>
         </details>
     </section>
-    <section class="panel">
+    <section class="panel" th:unless="${peers.isEmpty()}">
+        <div class="row">
+            <h2>Run comparison</h2>
+            <form class="controls" th:action="@{/admin/rag}" method="get">
+                <input type="hidden" name="run" th:value="${active.id}">
+                <select aria-label="Compare against" name="against">
+                    <option th:each="r : ${peers}" th:value="${r.id}" th:selected="${peer != null and r.id == peer.id}"
+                            th:text="|#${r.id} · ${r.model}|"></option>
+                </select>
+                <button>Compare</button>
+            </form>
+        </div>
+        <p th:if="${incompatible}">These runs have different evaluation cases. Select another run.</p>
+        <div class="scroll" th:if="${comparisons}">
+            <table>
+                <caption>Same catalog and split. Wins and losses count cases passed by just one run across all scenarios.</caption>
+                <thead><tr><th>Run</th><th>Keyword / semantic</th><th>Cutoff</th><th>EN hits</th><th>DE hits</th><th>HU hits</th><th>Rejected</th><th>Wins</th><th>Losses</th></tr></thead>
+                <tbody><tr th:each="pair : ${comparisons}" th:classappend="${pair.run.id == active.id} ? 'target'">
+                    <th th:text="|#${pair.run.id} · ${pair.run.model}|"></th>
+                    <td th:text="${pair.weights}"></td><td th:text="${pair.run.threshold}"></td><td th:text="${pair.metrics.en}"></td>
+                    <td th:text="${pair.metrics.de}"></td><td th:text="${pair.metrics.hu}"></td>
+                    <td th:text="|${pair.metrics.rejected}/${pair.metrics.negatives}|"></td>
+                    <td th:text="${pair.wins}"></td><td th:text="${pair.losses}"></td>
+                </tr></tbody>
+            </table>
+        </div>
+    </section>
+    <section class="panel" th:if="${weights != null}">
+        <div class="row">
+            <h2>Hybrid ranking</h2>
+            <span class="chip" th:text="|Development pick · ${winner.settings.label()}|"></span>
+        </div>
+        <p th:text="|Same embeddings, cutoff ${active.threshold} and RRF k = ${savedWeights.rrfK}. The first row is the saved baseline.|"></p>
+        <div class="scroll">
+            <table>
+                <caption>Changed counts include reordered shortlists. MRR@2 rewards placing the expected product first.</caption>
+                <thead><tr><th>Keyword / semantic</th><th>EN hits</th><th>DE hits</th><th>HU hits</th><th>Rejected</th><th>MRR@2</th><th>Changed</th><th>Rule changes</th></tr></thead>
+                <tbody><tr th:each="w : ${weights}" th:classappend="${w == winner} ? 'target'">
+                    <th th:text="${w.settings.label()}"></th>
+                    <td th:text="${w.en}"></td><td th:text="${w.de}"></td><td th:text="${w.hu}"></td>
+                    <td th:text="|${w.rejected}/${w.negatives}|"></td><td th:text="${w.displayMrr()}"></td>
+                    <td th:text="${w.changed}"></td><td th:text="${w.regressions}"></td>
+                </tr></tbody>
+            </table>
+        </div>
+        <p class="note">The highlighted setting preserves all language hit counts, negative rejections and rule-based shortlists. Ties keep the baseline. Live search settings are unchanged.</p>
+        <a href="#case-explorer">Inspect product rankings ↓</a>
+    </section>
+    <section class="panel" th:if="${active.split == 'development'}" id="calibration">
+        <div class="row"><h2>Threshold simulator</h2><span class="chip">Development only</span></div>
+        <p th:unless="${report}">This snapshot lacks calibration cases or its saved results could not be reproduced.</p>
+        <th:block th:if="${report}">
+            <p>Replay saved scores without changing live search. A positive margin allows the leader up to 0.03 below the cutoff if it beats the runner-up by at least that margin.</p>
+            <form class="controls" th:action="@{/admin/rag#calibration}" method="get">
+                <input type="hidden" name="run" th:value="${active.id}">
+                <input type="hidden" th:if="${peer}" name="against" th:value="${peer.id}">
+                <label>Cutoff <input name="cutoff" type="number" min="-1" max="1" step="any" required th:value="${report.preview.policy.cutoff}"></label>
+                <label>Margin <input name="margin" type="number" min="0" max="2" step="any" required th:value="${report.preview.policy.margin}"></label>
+                <button>Simulate</button>
+                <a th:href="@{/admin/rag(run=${active.id})} + '#calibration'">Reset</a>
+            </form>
+            <div class="scroll">
+                <table>
+                    <caption>Automatic search prioritizes Hungarian hits while preserving English hits, German hits and negative rejections. A zero margin uses the fixed rule.</caption>
+                    <thead><tr><th>Policy</th><th>Cutoff</th><th>Margin</th><th>EN hits</th><th>DE hits</th><th>HU hits</th><th>Rejected</th></tr></thead>
+                    <tbody><tr th:each="trial, status : ${trials}" th:classappend="${status.last} ? 'target'">
+                        <th th:text="${ {'Saved','Fixed search','Adaptive search','Preview'}[status.index] }"></th>
+                        <td th:text="${trial.policy.cutoff}"></td><td th:text="${trial.policy.margin}"></td>
+                        <td th:text="${trial.metrics.en}"></td><td th:text="${trial.metrics.de}"></td><td th:text="${trial.metrics.hu}"></td>
+                        <td th:text="|${trial.metrics.rejected}/${trial.metrics.negatives}|"></td>
+                    </tr></tbody>
+                </table>
+            </div>
+            <details><summary th:text="|Changed shortlists (${report.changes.size()})|"></summary>
+                <div class="change" th:each="change : ${report.changes}">
+                    <b th:text="${change.question}"></b>
+                    <span class="chip" th:classappend="${!change.passed} ? 'miss'" th:text="${change.passed ? 'Passed' : 'Failed'}"></span>
+                    <p><span th:text="${change.before.isEmpty() ? 'None' : #strings.listJoin(change.before, ', ')}"></span> →
+                        <span th:text="${change.after.isEmpty() ? 'None' : #strings.listJoin(change.after, ', ')}"></span></p>
+                </div>
+            </details>
+        </th:block>
+    </section>
+    <section class="panel" th:unless="${active.split == 'development'}">
+        <h2>Threshold simulator</h2>
+        <p>Select a development run to simulate thresholds. Test results remain reserved for validation.</p>
+    </section>
+    <section class="panel" id="case-explorer">
         <h2>Case explorer</h2>
         <div class="filters">
             <input id="query" type="search" aria-label="Search evaluation cases" placeholder="Search questions or products">
             <select id="language" aria-label="Language"><option value="">All languages</option><option value="en">English</option><option value="de">German</option><option value="hu">Hungarian</option></select>
-            <select id="result" aria-label="Outcome"><option value="">All outcomes</option><option value="miss">Failed</option><option value="pass">Passed</option><option value="lost">Lost after raw search</option></select>
+            <select id="result" aria-label="Outcome"><option value="">All outcomes</option><option value="miss">Failed</option><option value="pass">Passed</option><option value="false-positive">False positives</option><option value="lost">Lost after raw search</option></select>
             <output id="count" aria-live="polite" th:text="|${cases.size()} cases|"></output>
         </div>
-        <details class="case" th:each="c : ${cases}" th:attr="data-lang=${c.language},data-hit=${c.hybridHit},data-raw=${c.rawHit}">
+        <details class="case" th:each="c : ${cases}" th:attr="data-scenario=${c.scenario},data-lang=${c.language},data-hit=${c.hybridHit},data-raw=${c.rawHit}">
             <summary><span class="tag" th:text="${c.language}"></span><span th:text="${c.question}"></span>
                 <span class="chip" th:classappend="${!c.hybridHit} ? 'miss'" th:text="${c.outcome()}"></span></summary>
             <small th:text="|${c.id} · ${c.route} · ${#numbers.formatDecimal(c.scoringMs,1,2,'POINT')} ms|"></small>
-            <p>Expected <b th:text="${c.expected.isEmpty() ? 'No products' : #strings.listJoin(c.expected, ', ')}"></b><br>
+            <p><span th:text="${c.scenario == 'semantic' and c.expected.size() > 1 ? 'Expected any of' : 'Expected'}"></span> <b th:text="${c.expected.isEmpty() ? 'No products' : #strings.listJoin(c.expected, ', ')}"></b><br>
                 Selected <b th:text="${c.selected.isEmpty() ? 'No products' : #strings.listJoin(c.selected, ', ')}"></b></p>
+            <div th:if="${weights != null and c.route == 'Hybrid'}" class="scroll">
+                <table>
+                    <caption>Shortlists at the saved cutoff</caption>
+                    <thead><tr><th>Keyword / semantic</th><th>Products in rank order</th></tr></thead>
+                    <tbody><tr th:each="variant : ${c.rankings}" th:classappend="${variant.settings == winner.settings} ? 'target'">
+                        <th th:text="${variant.settings.label()}"></th>
+                        <td th:text="${variant.selected.isEmpty() ? 'No products' : #strings.listJoin(variant.selected, ' → ')}"></td>
+                    </tr></tbody>
+                </table>
+            </div>
             <div th:if="${c.route == 'Hybrid'}" class="scroll">
                 <table>
                     <caption>Ranks by stage · A dash means the product did not enter that stage.</caption>

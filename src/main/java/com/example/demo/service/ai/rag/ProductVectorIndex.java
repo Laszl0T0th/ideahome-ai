@@ -29,7 +29,8 @@ public class ProductVectorIndex implements AutoCloseable {
     private volatile long retryAfter;
     private volatile boolean coolingDown;
     private record Entry(byte[] hash, float[] vector) {}
-    private volatile Map<Long, Entry> snapshot = Map.of();
+    private record Snapshot(Map<Long, Entry> originals, Map<Long, List<float[]>> translations) {}
+    private volatile Snapshot snapshot = new Snapshot(Map.of(), Map.of());
 
     @EventListener(ApplicationReadyEvent.class)
     void start() {
@@ -57,46 +58,80 @@ public class ProductVectorIndex implements AutoCloseable {
                 jdbc.execute("SELECT product_id, content_hash, embedding FROM product_embeddings WHERE 1=0");
                 model = new LocalModel(config);
             }
-            Map<Long, Entry> entries = new HashMap<>();
-            jdbc.query("""
-                    SELECT product_id, content_hash, embedding FROM product_embeddings
-                    WHERE model_name=? AND revision=? AND dimensions=?
-                    """, rs -> {
-                try {
-                    entries.put(rs.getLong(1), new Entry(rs.getBytes(2),
-                            Vectors.decode(rs.getBytes(3), model.dimensions())));
-                } catch (IllegalArgumentException invalid) {
-                    log.warn("Skipping invalid product vector {}", rs.getLong(1));
-                }
-            }, config.getModel(), model.revision, model.dimensions());
+            var originals = read(model.revision);
             if (config.isIndexing()) {
                 for (var product : catalog.getProducts()) {
                     if (Thread.currentThread().isInterrupted()) return;
-                    var existing = entries.get(product.id());
-                    byte[] hash = hash(product);
-                    if (existing != null && Arrays.equals(existing.hash(), hash)) continue;
-                    var vector = model.embed(document(product));
-                    jdbc.update("""
-                            INSERT INTO product_embeddings
-                             (product_id, model_name, revision, dimensions, content_hash, embedding)
-                            VALUES (?, ?, ?, ?, ?, ?) AS incoming
-                            ON DUPLICATE KEY UPDATE content_hash=incoming.content_hash, embedding=incoming.embedding
-                            """, product.id(), config.getModel(), model.revision, model.dimensions(),
-                            hash, Vectors.encode(vector));
-                    entries.put(product.id(), new Entry(hash, vector));
+                    originals.put(product.id(), resolve(originals, product.id(), model.revision, document(product)));
                 }
             }
-            snapshot = Map.copyOf(entries);
+            var translations = new HashMap<Long, List<float[]>>();
+            if (config.isMultilingual()) {
+                try {
+                    var documents = LocalizedDocuments.load(jdbc, config.getPassagePrefix());
+                    for (var language : LocalizedDocuments.LANGUAGES) {
+                        var revision = LocalizedDocuments.revision(model.revision, language);
+                        var saved = read(revision);
+                        for (var item : documents.getOrDefault(language, Map.of()).entrySet()) {
+                            if (Thread.currentThread().isInterrupted()) return;
+                            var localized = resolve(saved, item.getKey(), revision, item.getValue());
+                            if (localized != null) translations.computeIfAbsent(item.getKey(),
+                                    key -> new ArrayList<>()).add(localized.vector());
+                        }
+                    }
+                } catch (RuntimeException | LinkageError failure) {
+                    translations.clear();
+                    log.warn("Using original catalog only ({})", failure.getClass().getSimpleName());
+                }
+            }
+            snapshot = new Snapshot(Map.copyOf(originals), Map.copyOf(translations));
         } catch (Exception | LinkageError failure) {
             log.warn("Vector refresh unavailable ({})", failure.getClass().getSimpleName());
         }
     }
 
-    String revision() { return model.revision; }
+    private Map<Long, Entry> read(String revision) {
+        var entries = new HashMap<Long, Entry>();
+        jdbc.query("""
+                SELECT product_id, content_hash, embedding FROM product_embeddings
+                WHERE model_name=? AND revision=? AND dimensions=?
+                """, rs -> {
+            try {
+                entries.put(rs.getLong(1), new Entry(rs.getBytes(2),
+                        Vectors.decode(rs.getBytes(3), model.dimensions())));
+            } catch (IllegalArgumentException invalid) {
+                log.warn("Skipping invalid product vector {}", rs.getLong(1));
+            }
+        }, config.getModel(), revision, model.dimensions());
+        return entries;
+    }
+
+    private Entry resolve(Map<Long, Entry> saved, long id, String revision, String text) {
+        var existing = saved.get(id);
+        byte[] hash = Vectors.digest().digest(text.getBytes(UTF_8));
+        if (existing != null && Arrays.equals(existing.hash(), hash)) return existing;
+        if (!config.isIndexing()) return null;
+        var vector = model.embed(text);
+        jdbc.update("""
+                INSERT INTO product_embeddings
+                 (product_id, model_name, revision, dimensions, content_hash, embedding)
+                VALUES (?, ?, ?, ?, ?, ?) AS incoming
+                ON DUPLICATE KEY UPDATE content_hash=incoming.content_hash, embedding=incoming.embedding
+                """, id, config.getModel(), revision, model.dimensions(), hash, Vectors.encode(vector));
+        return new Entry(hash, vector);
+    }
+
+    int translationCount() {
+        return snapshot.translations().values().stream().mapToInt(List::size).sum();
+    }
+
+    String revision() {
+        return config.isMultilingual() ? LocalizedDocuments.revision(model.revision, "max") : model.revision;
+    }
 
     public Map<Long, Double> scores(String query, List<ProductDto> products) {
         var current = snapshot;
-        if (current.isEmpty() || products.isEmpty()) return Map.of();
+        if (current.originals().isEmpty() || products.isEmpty()) return Map.of();
         if (coolingDown && System.nanoTime() - retryAfter < 0) return Map.of();
         Future<float[]> task;
         try {
@@ -109,9 +144,9 @@ public class ProductVectorIndex implements AutoCloseable {
             coolingDown = false;
             var results = new HashMap<Long, Double>();
             for (var product : products) {
-                var entry = current.get(product.id());
+                var entry = current.originals().get(product.id());
                 if (entry == null || !Arrays.equals(entry.hash(), hash(product))) continue;
-                double score = Vectors.dot(vector, entry.vector());
+                double score = bestScore(vector, entry.vector(), current.translations().getOrDefault(product.id(), List.of()));
                 if (score >= config.getThreshold()) results.put(product.id(), score);
             }
             return results;
@@ -124,6 +159,12 @@ public class ProductVectorIndex implements AutoCloseable {
         }
         task.cancel(true);
         return Map.of();
+    }
+
+    static double bestScore(float[] query, float[] original, List<float[]> translations) {
+        double score = Vectors.dot(query, original);
+        for (var translation : translations) score = Math.max(score, Vectors.dot(query, translation));
+        return score;
     }
 
     @PreDestroy
