@@ -60,6 +60,24 @@ class AIProductsTest {
     }
 
     @Test
+    void researchRequiresAdminAndServesMetrics() throws Exception {
+        var admin = user("manager").roles("ADMIN");
+        for (String suffix : List.of("", "/reports", "/hardware")) {
+            var path = "/admin/research" + suffix;
+            mvc.perform(get(path)).andExpect(status().is3xxRedirection());
+            mvc.perform(get(path).with(user("guest"))).andExpect(status().isForbidden());
+            mvc.perform(get(path).with(admin)).andExpect(status().isOk());
+        }
+        mvc.perform(get("/admin/research").with(admin))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("AI Research Dashboard")));
+        mvc.perform(get("/admin/research/hardware").with(admin))
+                .andExpect(jsonPath("$.threads").isNumber());
+        mvc.perform(get("/admin/research/reports").with(admin))
+                .andExpect(jsonPath("$.comparison.source").exists())
+                .andExpect(jsonPath("$.training.source").exists());
+    }
+
+    @Test
     void dashboardRequiresAdminAndEscapesCases(@Autowired org.springframework.jdbc.core.JdbcTemplate jdbc) throws Exception {
         var admin = user("manager").roles("ADMIN");
         mvc.perform(get("/admin/rag")).andExpect(status().is3xxRedirection());

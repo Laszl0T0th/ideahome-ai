@@ -1,4 +1,5 @@
 import json
+from report import publish
 import statistics
 import urllib.request
 
@@ -8,9 +9,11 @@ def post(data):
     with urllib.request.urlopen(request, timeout=150) as response:
         return json.load(response)
 
+runs = []
 for size in ["1.5b", "3b"]:
     model = "qwen2.5:" + size
     times = []
+    samples = []
     for price in [10, 12, 17, 22, 25, 31]:
         result = post({"model":model,"stream":False,"options":{"temperature":0,"num_ctx":4096,"num_predict":40},
             "messages":[{"role":"system","content":f"Lamp: USD {price}, stock 5"},
@@ -19,5 +22,11 @@ for size in ["1.5b", "3b"]:
         print(model, price, result["message"]["content"].strip(), round(t,2), "ms", flush=True)
         if price != 10:
             times.append(t)
+            samples.append(dict(ms=round(t, 2), tokens=result["eval_count"],
+                                durationNs=result["eval_duration"],
+                                exact=result["message"]["content"].strip() == str(price)))
     print(model,"median ms",round(statistics.median(times),2),flush=True)
+    runs.append(dict(model=model, samples=samples))
     post({"model":model, "messages":[], "keep_alive":0, "stream":False})
+
+publish("comparison", runs=runs)

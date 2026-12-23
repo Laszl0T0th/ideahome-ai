@@ -124,3 +124,29 @@ Spring Security's CSRF token. The supplied chat client sends the token header.
 Run `mvn verify` with Java 25. Integration tests use in-memory H2 and test
 providers. The Qwen adapter tests bind a temporary HTTP server to
 `127.0.0.1` and exercise the Spring AI client. No cloud key or live catalog is required.
+
+## AI Research Dashboard
+
+Sign in as ADMIN, open the product catalog and choose **AI Research**, or go to
+`/admin/research`. The dashboard and both read-only endpoints require ADMIN.
+
+* Hardware samples refresh every three seconds while the page is visible.
+  CPU and RAM refer to the Java host. RAM shows total minus free memory, which
+  can include caches. NVIDIA telemetry uses GPU 0 via /usr/bin/nvidia-smi on
+  Linux. Missing GPU readings are displayed as unavailable. Pause freezes the
+  browser chart. The last 30 readings are held in the tab.
+* Select latency, decode throughput or exact format. Each model answers five
+  Hungarian price questions after warm-up. Throughput divides total generated
+  tokens by total decode seconds. Exact format requires just the price digits.
+  Open Individual samples to inspect response times and output lengths.
+* Move the training slider to inspect each step, or disable the logarithmic
+  scale. Peak GPU memory is the PyTorch allocator peak during training.
+* Run the scripts in [research](research/README.md) and select Refresh results.
+  The server reads training.json and comparison.json independently from
+  `../ai-research/results` relative to the Java working directory. Set
+  `APP_RESEARCH_DIRECTORY` to override it. Each absent report uses a labeled
+  packaged example from a measured run. Unreadable reports show an error.
+  No chat messages, catalog history or access keys are included in reports.
+
+To verify NVIDIA access from the Java process, run
+`mvn -Dtest=ResearchControllerTest -Dresearch.gpu=true test`.

@@ -49,3 +49,9 @@ NANOCHAT_DTYPE=float32 .venv/bin/python intent.py train
 ```
 
 Az Ollama Linux amd64 kiadását bontsd ki az ollama alkönyvtárba, vagy használd a már telepített Ollamát. Indítsd el a kiszolgálót, majd töltsd le a qwen2.5:1.5b és qwen2.5:3b modelleket az ollama pull paranccsal.
+
+## AI Research Dashboard
+
+A compare.py a results/comparison.json fájlt, az intent.py train a results/training.json fájlt frissíti. A report.py mindkettőhöz szükséges. Új verzió átvételekor a java-demo gyökeréből a `cp research/{compare,intent,report}.py ../ai-research/` paranccsal frissíthetők a szkriptek, ha nincs helyi módosításod.
+
+A saját eredménykönyvtárhoz állítsd a Python AI_RESEARCH_DIR és a Spring APP_RESEARCH_DIRECTORY változóját ugyanarra az abszolút útvonalra. Adminisztrátorként az /admin/research oldalon a Refresh results gomb betölti a legutóbbi mentést. Az Example felirat a beépített mintamérést jelzi. Az újramérés az előző eredményt cseréli le.

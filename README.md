@@ -20,6 +20,7 @@ Administrators can inspect [saved retrieval evaluations](RAG.md#admin-rag-dashbo
 | [Workspace](http://localhost:8080/home) | Choose a module after signing in |
 | [Employee directory](http://localhost:8080/employee) | Search, create, edit and delete employee profiles with optional photos |
 | [AI Products](http://localhost:8080/ai-products) | Search by keyword, filter by category, sort by price and view stock |
+| [AI Research Dashboard](http://localhost:8080/admin/research) | ADMIN · Monitor hardware, compare Qwen runs and inspect the nanochat training curve. [Setup](AI_PRODUCTS.md#ai-research-dashboard) |
 | [AI presentation](http://localhost:8080/ai-products/presentation) | Explore 19 slides with arrow keys, a topic selector and full-screen mode |
 
 The separate Smart Home device control module is planned. The catalog does not control physical devices or process orders.

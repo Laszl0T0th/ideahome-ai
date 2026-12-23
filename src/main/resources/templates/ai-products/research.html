@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AI Research Dashboard · IdeaHome</title>
+    <link rel="stylesheet" th:href="@{/css/products.css}">
+    <link rel="stylesheet" th:href="@{/css/research.css}">
+    <script defer th:src="@{/js/header.js}"></script>
+    <script defer th:src="@{/js/research.js}"></script>
+</head>
+<body>
+<header th:replace="~{ai-products/fragments/common :: header('research')}"></header>
+<main th:attr="data-api=@{/admin/research}">
+    <section class="hero">
+        <div class="wrap">
+            <div><small>ADMIN &nbsp; / &nbsp; AI RESEARCH</small></div>
+            <h1>AI Research Dashboard</h1>
+            <div class="row meta">
+                <span>Catalog assistant &nbsp; <b th:text="${provider}"></b></span>
+                <div><span id="live">Connecting…</span> <button id="pause">Pause</button></div>
+            </div>
+            <div class="hardware">
+                <article th:each="metric : ${ {'CPU','RAM','GPU','VRAM'} }" th:id="${metric}">
+                    <h2 th:text="${metric}"></h2><strong>—</strong>
+                    <svg viewBox="0 0 90 36" aria-hidden="true"><polyline/></svg>
+                    <meter min="0" max="100" th:aria-label="${metric + ' percent'}" hidden></meter>
+                    <span>Waiting for sample</span>
+                </article>
+            </div>
+        </div>
+    </section>
+    <div class="wrap">
+        <div class="row heading"><h2>Saved experiments</h2><button id="reload">↻ &nbsp; Refresh results</button></div>
+        <p id="error" role="alert" hidden>Results unavailable. Check the local reports and refresh.</p>
+        <div class="experiments">
+            <section class="panel" id="comparison">
+                <small>OLLAMA &nbsp; / &nbsp; QWEN 2.5</small>
+                <h2>Model comparison</h2>
+                <div class="source">Loading…</div>
+                <div id="compareBody" hidden>
+                    <div class="tabs" role="group" aria-label="Comparison metric">
+                        <button data-key="ms" aria-pressed="true">Latency</button>
+                        <button data-key="speed" aria-pressed="false">Tokens/s</button>
+                        <button data-key="exact" aria-pressed="false">Exact format</button>
+                    </div>
+                    <div id="bars" aria-live="polite"></div>
+                    <p id="explain"></p>
+                    <details><summary>Individual samples</summary>
+                        <table><thead><tr><th>Model</th><th>ms</th><th>Tokens</th><th>Exact</th></tr></thead><tbody></tbody></table>
+                    </details>
+                </div>
+            </section>
+            <section class="panel" id="training">
+                <small>NANOCHAT &nbsp; / &nbsp; HUNGARIAN INTENT</small>
+                <h2>Training loss</h2>
+                <div class="source">Loading…</div>
+                <div id="trainBody" hidden>
+                    <div class="row chartTop"><output id="value" for="step"></output>
+                        <label><input type="checkbox" id="log" checked> Log scale</label></div>
+                    <svg id="curve" role="img" aria-label="Cross-entropy loss over training steps" viewBox="0 0 440 148">
+                        <g id="ticks"></g><polyline/><line id="cursor"/><circle r="5"/>
+                    </svg>
+                    <input id="step" type="range" aria-label="Training step" min="0">
+                    <div class="row facts"><span>Parameters<b id="params"></b></span>
+                        <span>Examples<b id="examples"></b></span><span>Checks<b id="checks"></b></span>
+                        <span>Peak GPU<b id="peak"></b></span></div>
+                </div>
+            </section>
+        </div>
+        <details class="panel guide"><summary>How to repeat the experiments</summary>
+            <p>From the ai-research directory, run either command and refresh results. Keep Ollama running for comparison. Training replaces intent.pt. Restart the classifier to use the new weights.</p>
+            <pre>.venv/bin/python compare.py
+NANOCHAT_DTYPE=float32 .venv/bin/python intent.py train</pre>
+            <p>The comparison uses short Hungarian price questions after one warm-up. The six classifier checks use synthetic questions. They do not estimate accuracy on real traffic.</p>
+        </details>
+    </div>
+</main>
+</body></html>

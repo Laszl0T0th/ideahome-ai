@@ -1,5 +1,6 @@
 """Tiny nanochat GPT trained from scratch on synthetic Hungarian product questions."""
 import argparse
+from report import publish
 import json
 import re
 import sys
@@ -47,15 +48,19 @@ def train():
     opt = torch.optim.AdamW(model.parameters(), lr=0.002)
     x = inputs(examples)
     y = torch.tensor([i for _,i in examples], device=device)
+    losses = []
     for step in range(100):
         opt.zero_grad()
         loss = torch.nn.functional.cross_entropy(model(x)[:, -1, :3], y)
+        losses.append(loss.item())
         if step in (0, 99):
             print("step", step, "loss", loss.item())
         loss.backward()
         opt.step()
     torch.save({"weights":model.state_dict(), "vocab":vocab, "labels":labels}, checkpoint)
     print("peak allocated MiB", round(torch.cuda.max_memory_allocated()/2**20, 1))
+
+    return losses
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
@@ -83,7 +88,7 @@ if __name__ == "__main__":
     model = GPT(config).to(device)
     print("parameters", sum(p.numel() for p in model.parameters()))
     if args.mode == "train":
-        train()
+        losses = train()
     else:
         saved = torch.load(checkpoint, map_location=device, weights_only=True)
         assert saved["vocab"] == vocab and saved["labels"] == labels
@@ -92,5 +97,10 @@ if __name__ == "__main__":
     results = predict(test)
     for (s, expected), actual in zip(test, results):
         print(s, labels[actual], "expected", labels[expected])
+    if args.mode == "train":
+        publish("training", losses=losses, parameters=sum(p.numel() for p in model.parameters()),
+                examples=len(examples), checks=len(test),
+                correct=sum(actual == expected for (_, expected), actual in zip(test, results)),
+                peakMiB=round(torch.cuda.max_memory_allocated() / 2**20, 1))
     if args.mode == "serve":
         HTTPServer(("127.0.0.1", 11435), Handler).serve_forever()

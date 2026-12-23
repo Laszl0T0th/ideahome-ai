@@ -1,0 +1,53 @@
+body {background:#eff4f5;padding-bottom:44px;font-variant-numeric:tabular-nums}
+.hero {padding:32px 0;background:radial-gradient(circle at 85% 35%,#185357aa,transparent 53%),radial-gradient(#ffffff0e 1px,transparent 1px) 0 0/14px 14px,#0c2433}
+.hero a,.panel small {color:#78e5cb;font-size:13px}
+.hero h1 {font-size:clamp(30px,4vw,44px);margin:16px 0}
+.meta,.hardware span {color:#bcd1d9;font-size:14px}
+.meta b {color:white}
+#live.ok:before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#71ebbd;margin-right:8px}
+#pause,#reload {padding:7px 13px;font-size:13px;border-radius:9px}
+#pause {background:#ffffff12;border:1px solid #ffffff42;margin-left:8px}
+.hardware,.experiments {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-top:20px}
+.hardware article {background:#112f3ee6;border:1px solid #ffffff22;border-radius:16px;padding:17px;position:relative}
+.hardware h2 {font:600 13px system-ui;letter-spacing:.08em;color:#bcd1d9;margin:0}
+.hardware strong {font-size:30px;letter-spacing:-.04em}
+.hardware svg {position:absolute;right:16px;top:23px;width:35%}
+.hardware span {display:block;font-size:12px;overflow-wrap:anywhere}
+polyline {fill:none;stroke:#79ebcd;stroke-width:2.4;stroke-linejoin:round}
+meter {width:100%;height:9px;margin:5px 0 10px;appearance:none;background:#315261;border:none;border-radius:8px}
+meter::-webkit-meter-bar {background:#315261;border:0}
+meter::-webkit-meter-optimum-value {background:#79ebcd}
+.heading {margin:22px 0 12px}
+.experiments {grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0;gap:20px;align-items:start}
+.panel {border:1px solid #dbe6ea;border-radius:18px;min-width:0}
+.panel small {color:#007266;letter-spacing:.1em;font-size:11px}
+.panel h2 {margin:6px 0}
+.source,.facts,.panel p,label {color:#536c77;font-size:13px}
+.tabs {display:flex;padding:4px;background:#ecf2f4;border-radius:12px;margin:22px 0}
+.tabs button {flex:1;background:transparent;color:#415b68;font-size:13px;padding:9px 2px;border-radius:9px}
+.tabs [aria-pressed=true] {color:#005c55;background:white;box-shadow:0 1px 6px #0a36451f}
+#bars .row {font-size:15px;margin:16px 0 7px}
+.track {background:#edf3f5;border-radius:6px;overflow:hidden}
+.track div {height:12px;background:#008a79;border-radius:6px}
+.track:last-child div {background:#4263b6}
+#explain {margin:20px 0;min-height:42px}
+summary {cursor:pointer;color:#00685c;font-weight:650;font-size:14px}
+table {width:100%;font-size:13px;text-align:right;border-collapse:collapse;margin-top:12px}
+td,th {border-bottom:1px solid #e1eaee;padding:5px 0}
+td:first-child,th:first-child {text-align:left}
+.chartTop {margin:21px 0 12px}
+#value {font-weight:700;color:#113c49}
+#curve {display:block;width:100%}
+#curve polyline {stroke:#007f74}
+#curve text {font:11px system-ui;fill:#536c77}
+#curve line {stroke:#dbe6ea}
+#curve #cursor {stroke:#168f80;stroke-dasharray:4 3}
+#curve circle {fill:#007f74;stroke:white;stroke-width:2}
+input {accent-color:#007e70}
+#step {display:block;width:87%;margin:0 2% 20px 11%;padding:0;cursor:pointer}
+.facts {border-top:1px solid #e1eaee;padding-top:14px;flex-wrap:wrap}
+.facts b {display:block;color:#123747;font-size:16px}
+.guide {margin-top:20px;padding:18px 24px}
+pre {overflow:auto;padding:16px;color:#d4fff5;background:#102d39;border-radius:10px}
+@media(max-width:900px){.hardware {grid-template-columns:1fr 1fr}.experiments {grid-template-columns:1fr}.meta {flex-wrap:wrap}}
+@media(max-width:540px){.panel {padding:16px}.hardware {gap:8px}.hardware article {padding:12px}.hardware strong {font-size:23px}.hardware svg {width:24%;right:10px}.heading h2 {font-size:18px}.hero .row {flex-wrap:wrap}.facts span {width:45%}}
