@@ -15,7 +15,7 @@ class ResearchControllerTest {
 
     @Test
     void examplesAreClearlyMarkedAndReplacedIndependently() throws Exception {
-        var controller = new ResearchController(null, directory);
+        var controller = new ResearchController(null, directory.toString());
         var examples = controller.reports();
         assertThat(examples.training().source()).isEqualTo("Example");
         assertThat(examples.training().data().losses()).hasSize(100);
@@ -37,7 +37,7 @@ class ResearchControllerTest {
     @Test
     @EnabledIfSystemProperty(named = "research.gpu", matches = "true")
     void readsLocalNvidiaTelemetry() {
-        var controller = new ResearchController(null, directory);
+        var controller = new ResearchController(null, directory.toString());
         var hardware = controller.hardware();
         assertThat(hardware.gpu()).isNotNull();
         assertThat(hardware.gpu().total()).isPositive();

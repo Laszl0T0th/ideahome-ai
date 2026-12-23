@@ -26,9 +26,10 @@ public class ResearchController {
     private Hardware cached;
     private long sampled;
 
-    public ResearchController(AIProvider provider, @Value("${app.research.directory:../ai-research/results}") Path directory) {
+    public ResearchController(AIProvider provider, @Value("${app.research.directory:../ai-research/results}") String directory) {
         this.provider = provider;
-        this.directory = directory;
+        // Spring PathEditor treats parent-relative paths as servlet resources under Tomcat.
+        this.directory = Path.of(directory).toAbsolutePath().normalize();
     }
 
     @GetMapping
