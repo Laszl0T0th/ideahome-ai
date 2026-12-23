@@ -21,6 +21,11 @@ class LocalAIProvider implements AIProvider {
     }
 
     @Override
+    public String dataNotice() {
+        return "Offline test response from the catalog.";
+    }
+
+    @Override
     public String getCompletion(String question, List<ProductDto> products, List<Message> history) {
         return products.stream()
                 .map(p -> "%s (%s) — USD %s, stock: %d".formatted(p.name(), p.category(), p.price(), p.stock()))

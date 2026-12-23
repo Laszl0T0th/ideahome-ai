@@ -39,7 +39,10 @@ public class ProductVectorIndex implements AutoCloseable {
             log.warn("Invalid similarity threshold, using keyword retrieval");
             return;
         }
-        refresh.scheduleWithFixedDelay(this::reload, 0, 60, TimeUnit.SECONDS);
+        // ONNX has its own JVM shutdown hook. Finish the initial native session
+        // creation before a short-lived Spring context can begin shutting down.
+        boolean ready = initializeModel();
+        refresh.scheduleWithFixedDelay(this::reload, ready ? 0 : 60, 60, TimeUnit.SECONDS);
     }
 
     private String document(ProductDto p) {
@@ -51,13 +54,23 @@ public class ProductVectorIndex implements AutoCloseable {
         return Vectors.digest().digest(document(p).getBytes(UTF_8));
     }
 
-    void reload() {
+    private boolean initializeModel() {
         try {
             if (model == null) {
                 // Avoid starting a native session while the vector schema is unavailable.
                 jdbc.execute("SELECT product_id, content_hash, embedding FROM product_embeddings WHERE 1=0");
                 model = new LocalModel(config);
             }
+            return true;
+        } catch (Exception | LinkageError failure) {
+            log.warn("Vector model unavailable ({})", failure.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    void reload() {
+        if (!initializeModel()) return;
+        try {
             var originals = read(model.revision);
             if (config.isIndexing()) {
                 for (var product : catalog.getProducts()) {

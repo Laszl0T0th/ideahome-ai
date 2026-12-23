@@ -22,7 +22,51 @@ The 15 product photos, 19 slide illustrations and Alibaba Cloud logo are
 bundled in `src/main/resources/static/images/`. Rebuild after changing files.
 Category icons are used when photos are missing.
 
-## Optional Qwen integration
+## Local providers
+
+Select one Spring profile in IntelliJ and restart the application. The normal
+database, login and catalog setup still applies. Local profiles do not use
+DashScope credentials or fall back to cloud chat. The status endpoint reports
+configuration only. Test the model separately to verify availability.
+
+| SPRING_PROFILES_ACTIVE | Server | Purpose |
+| --- | --- | --- |
+| local-ai | None | Deterministic catalog fixture |
+| ollama | 127.0.0.1:11434 | Local Qwen chat with history and selected facts |
+| nanochat | 127.0.0.1:11435 | Experimental Hungarian price / stock classification |
+
+Start both local servers from the Java project with
+`(cd ../ai-research && ./start-local.sh)`. Stop them with Ctrl+C.
+See the sibling research README for training and benchmark commands.
+To start only Ollama, use the following commands instead.
+
+```bash
+cd ../ai-research
+OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 ./ollama/bin/ollama serve
+```
+
+In another terminal, use `./ollama/bin/ollama list` from that directory.
+The default is `qwen2.5:3b`. Set `APP_OLLAMA_MODEL=qwen2.5:1.5b` for the
+smaller model. The native chat request uses 4096 context tokens, up to 500
+generated tokens and a 90 second read timeout. Set `APP_OLLAMA_PORT` if needed.
+The first CUDA request can take longer than subsequent requests.
+
+The experimental nanochat profile requires the sibling research checkout
+and its trained intent.pt. In that directory, run
+`CUDA_VISIBLE_DEVICES="" .venv/bin/python intent.py serve`.
+The model receives only the latest question and predicts price, stock or other.
+Java formats current values from the selected products. This exercise uses
+synthetic training examples and supports a narrow set of Hungarian phrases.
+
+Run the optional live checks from the Java project with the servers running.
+
+```bash
+mvn -Dtest=OllamaAIProviderTest,OllamaCatalogChatTest -Dollama.smoke=true test
+mvn -Dtest=NanochatAIProviderTest,NanochatCatalogChatTest -Dnanochat.smoke=true test
+mvn -Dtest=LocalModelTest -Drag.smoke=true test
+```
+
+## Optional cloud Qwen integration
 
 The catalog and slides work offline. Set these environment variables in the
 IntelliJ run configuration or the server environment to enable chat.

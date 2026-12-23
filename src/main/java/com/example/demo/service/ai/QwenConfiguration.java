@@ -14,7 +14,7 @@ import java.time.Duration;
 @Configuration(proxyBeanMethods = false)
 class QwenConfiguration {
     @Bean
-    @Profile("!local-ai")
+    @Profile("!local-ai & !ollama & !nanochat")
     AlibabaCloudService alibabaCloudService(AIProperties settings) {
         String key = settings.getApiKey();
         boolean configured = settings.isEnabled() && key != null && key.matches("[!-~]+")

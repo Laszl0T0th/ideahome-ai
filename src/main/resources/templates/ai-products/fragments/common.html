@@ -43,7 +43,7 @@
         <div class="row"><strong>Product assistant</strong><button class="quiet" id="close" aria-label="Close chat">✕</button></div>
         <p th:unless="${ai.configured()}">The assistant is offline. You can still browse the product catalog and AI presentation.</p>
         <th:block th:if="${ai.configured()}">
-            <small th:text="|${ai.model()} · Messages and matching product details go to Alibaba Cloud. Avoid personal information.|"></small>
+            <small th:text="|${ai.model()} · ${ai.dataNotice()}|"></small>
             <div id="messages" role="log" aria-label="Conversation"></div>
             <div class="row"><small role="status" id="status"></small><button class="quiet" id="clear">Clear chat</button></div>
             <form id="chat-form">

@@ -20,6 +20,11 @@ flowchart LR
   C --> Q[Qwen via Spring AI]
 ```
 
+When retrieval is enabled, the initial schema check and ONNX session creation
+run during application startup. This can add startup latency. Catalog refresh
+still runs in the background. If the schema or model is missing, keyword
+search remains available and the worker retries after 60 seconds.
+
 ## Set up a local profile
 
 Use the existing Java 25 setup and a MySQL 8.0.46 development schema with

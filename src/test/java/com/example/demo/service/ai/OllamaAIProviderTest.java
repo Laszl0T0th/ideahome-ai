@@ -1,0 +1,75 @@
+package com.example.demo.service.ai;
+
+import com.example.demo.dto.ProductDto;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.env.MapPropertySource;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.*;
+
+class OllamaAIProviderTest {
+    private final List<ProductDto> products = List.of(
+            new ProductDto(1, "Lamp", "LED", BigDecimal.TEN, "Lighting", 2, ""));
+
+    @Test
+    void profileSendsCatalogAndHistoryOnlyToLocalServer() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var authorization = new AtomicReference<String>();
+        var body = new AtomicReference<byte[]>();
+        var response = new AtomicReference<>("""
+                {"message":{"role":"assistant","content":"10 USD"},"done":true}
+                """);
+        server.createContext("/api/chat", exchange -> {
+            try (exchange) {
+                authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+                body.set(exchange.getRequestBody().readAllBytes());
+                byte[] bytes = response.get().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().setActiveProfiles("ollama");
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
+                    "app.ollama.port", server.getAddress().getPort(), "app.ollama.model", "qwen2.5:1.5b")));
+            context.register(QwenConfiguration.class, LocalAIProvider.class, OllamaAIProvider.class);
+            context.refresh();
+            var provider = context.getBean(AIProvider.class);
+            assertThat(provider).isInstanceOf(OllamaAIProvider.class);
+            assertThat(provider.getCompletion("Ár?", products, List.of(new AIProvider.Message("user", "LED?"),
+                    new AIProvider.Message("assistant", "Lamp")))).isEqualTo("10 USD");
+            assertThat(authorization.get()).isNull();
+            var json = JsonMapper.builder().build().readTree(body.get());
+            assertThat(json.path("model").asString()).isEqualTo("qwen2.5:1.5b");
+            assertThat(json.path("stream").asBoolean()).isFalse();
+            assertThat(json.at("/messages/0/content").asString()).contains("Lamp", "USD 10");
+            assertThat(json.at("/messages/1/content").asString()).isEqualTo("LED?");
+            assertThat(json.at("/messages/2/role").asString()).isEqualTo("assistant");
+            assertThat(json.at("/messages/3/content").asString()).isEqualTo("Ár?");
+            response.set("{}");
+            assertThatIllegalStateException().isThrownBy(() -> provider.getCompletion("Ár?", products, List.of()));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "ollama.smoke", matches = "true")
+    void realLocalCatalogAnswer() {
+        var provider = new OllamaAIProvider(System.getProperty("ollama.model", "qwen2.5:3b"), 11434);
+        String answer = provider.getCompletion("Hány USD a Lamp ára? Csak számmal válaszolj.", products, List.of());
+        System.out.println(provider.model() + " -> " + answer);
+        assertThat(answer).contains("10");
+    }
+}

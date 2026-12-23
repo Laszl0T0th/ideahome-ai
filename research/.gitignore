@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.log
+*.pt
+*.tar.zst
+get-pip.py
+ollama/
+nanochat/
+results/

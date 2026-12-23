@@ -40,7 +40,7 @@
         const response = await fetch(api + (method === 'POST' ? '' : '/history'), {
             method, headers: {[header]: token, 'Content-Type':'application/json'},
             body: message ? JSON.stringify({message}) : undefined,
-            signal: AbortSignal.timeout(30000)
+            signal: AbortSignal.timeout(method === 'POST' ? 105000 : 30000)
         });
         if (response.redirected || [401,403].includes(response.status)) throw Error('Please sign in again.');
         if (response.status === 429) throw Error('Too many questions. Try again in a minute.');

@@ -7,5 +7,6 @@ public interface AIProvider {
     record Message(String role, String content) implements java.io.Serializable {}
     boolean configured();
     String model();
+    default String dataNotice() { return "Avoid personal information."; }
     String getCompletion(String question, List<ProductDto> products, List<Message> history);
 }
