@@ -20,6 +20,36 @@
                 <span>Catalog assistant &nbsp; <b th:text="${provider}"></b></span>
                 <div><span id="live">Connecting…</span> <button id="pause">Pause</button></div>
             </div>
+            <p th:text="${serverStatus}"></p>
+            <form id="provider-form" class="model-picker" method="post" th:action="@{/admin/research/provider}">
+                <label for="provider">AI provider</label>
+                <select id="provider" name="id" required aria-describedby="provider-scope">
+                    <option th:if="${activeId == 'custom'}" selected value="">Custom</option>
+                    <option th:each="option : ${options}" th:value="${option.id}"
+                            th:selected="${option.id == activeId}" th:disabled="${!option.provider.configured()}"
+                            th:text="${option.label + (option.provider.configured() ? '' : ' (not configured)')}"></option>
+                </select>
+                <button type="submit">Apply provider</button>
+                <span id="provider-scope">Local choices apply immediately for all users and start a fresh chat. Cloud requires confirmation.</span>
+                <label id="cloud-consent" hidden>
+                    <input type="checkbox" name="confirmCloud" value="true">
+                    I understand new messages, recent turns and product details will go to Alibaba Cloud.
+                </label>
+            </form>
+            <form class="model-picker" th:if="${installedModels != null and !installedModels.isEmpty()}"
+                  method="post" th:action="@{/admin/research/model}">
+                <label for="model">Local Ollama model</label>
+                <select id="model" name="model" aria-describedby="scope" required>
+                    <option th:unless="${installedModels.contains(provider)}" value="">Choose a model</option>
+                    <option th:each="name : ${installedModels}" th:value="${name}" th:text="${name}"
+                            th:selected="${name == provider}"></option>
+                </select>
+                <button type="submit">Apply model</button>
+                <span id="scope">For all users on this server until restart. Current requests keep their model.</span>
+            </form>
+            <p role="status" th:if="${modelNotice}" th:text="${modelNotice}"></p>
+            <p th:if="${registryOffline == true}">Ollama is unavailable. Select Ollama and apply again to restart it.</p>
+            <p th:if="${installedModels != null and installedModels.isEmpty()}">No local models with chat support detected.</p>
             <div class="hardware">
                 <article th:each="metric : ${ {'CPU','RAM','GPU','VRAM'} }" th:id="${metric}">
                     <h2 th:text="${metric}"></h2><strong>—</strong>
@@ -69,7 +99,7 @@
             </section>
         </div>
         <details class="panel guide"><summary>How to repeat the experiments</summary>
-            <p>From the ai-research directory, run either command and refresh results. Keep Ollama running for comparison. Training replaces intent.pt. Restart the classifier to use the new weights.</p>
+            <p>From the ai-research directory, run either command and refresh results. Select Ollama above for comparison. Training replaces intent.pt. Switch away from Nanochat and back to reload it.</p>
             <pre>.venv/bin/python compare.py
 NANOCHAT_DTYPE=float32 .venv/bin/python intent.py train</pre>
             <p>The comparison uses short Hungarian price questions after one warm-up. The six classifier checks use synthetic questions. They do not estimate accuracy on real traffic.</p>

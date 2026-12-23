@@ -23,21 +23,21 @@ public class AIChatService {
     private final ProductSearchService search;
     private final ProductVectorIndex index;
     private final ConversationService conversations;
-    private final AIProvider provider;
 
     @Async
-    public CompletableFuture<ChatResponse> ask(String question, ConversationService.Conversation conversation) {
-        if (!provider.configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
-        conversation.begin(settings.getRequestsPerMinute());
+    public CompletableFuture<ChatResponse> ask(String question, ConversationService.Conversation conversation,
+                                               AIProvider selected, String scope) {
+        if (!selected.configured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        conversation.begin(settings.getRequestsPerMinute(), scope);
         try {
             if (!guard.allowed(question)) {
-                return reply("Please ask about products in this catalog.");
+                return reply(selected, "Please ask about products in this catalog.");
             }
             var relevant = search.find(question, products.getProducts(), conversation.ids(), index::scores);
-            if (relevant.isEmpty()) return reply("No matching products. Try a product name or category.");
+            if (relevant.isEmpty()) return reply(selected, "No matching products. Try a product name or category.");
             String answer;
             try {
-                answer = provider.getCompletion(question, relevant, conversation.history());
+                answer = selected.getCompletion(question, relevant, conversation.history());
             } catch (AIProviderFailure failure) {
                 log.warn("{}", failure.getMessage());
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
@@ -46,13 +46,13 @@ public class AIChatService {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
             }
             conversations.remember(conversation, question, answer, relevant);
-            return CompletableFuture.completedFuture(new ChatResponse(answer, provider.model(), relevant));
+            return CompletableFuture.completedFuture(new ChatResponse(answer, selected.model(), relevant));
         } finally {
             conversation.finish();
         }
     }
 
-    private CompletableFuture<ChatResponse> reply(String text) {
+    private CompletableFuture<ChatResponse> reply(AIProvider provider, String text) {
         return CompletableFuture.completedFuture(new ChatResponse(text, provider.model(), List.of()));
     }
 }

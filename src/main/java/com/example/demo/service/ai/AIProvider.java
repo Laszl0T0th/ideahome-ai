@@ -5,6 +5,7 @@ import java.util.List;
 
 public interface AIProvider {
     record Message(String role, String content) implements java.io.Serializable {}
+    default AIProvider forRequest() { return this; }
     boolean configured();
     String model();
     default String dataNotice() { return "Avoid personal information."; }

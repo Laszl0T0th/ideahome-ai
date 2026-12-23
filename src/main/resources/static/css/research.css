@@ -51,3 +51,9 @@ input {accent-color:#007e70}
 pre {overflow:auto;padding:16px;color:#d4fff5;background:#102d39;border-radius:10px}
 @media(max-width:900px){.hardware {grid-template-columns:1fr 1fr}.experiments {grid-template-columns:1fr}.meta {flex-wrap:wrap}}
 @media(max-width:540px){.panel {padding:16px}.hardware {gap:8px}.hardware article {padding:12px}.hardware strong {font-size:23px}.hardware svg {width:24%;right:10px}.heading h2 {font-size:18px}.hero .row {flex-wrap:wrap}.facts span {width:45%}}
+.model-picker {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+.model-picker label {color:white;font-weight:600}
+.model-picker select {color:#102d39;max-width:100%;padding:9px 12px}
+.model-picker button {background:#80ecd1;color:#102d39;padding:10px 16px}
+.model-picker button:hover {background:#b5ffed}
+.model-picker span {font-size:13px;color:#cee3e7;flex:1 1 240px}

@@ -7,7 +7,7 @@
     const status = document.querySelector('#status');
     const form = document.querySelector('#chat-form');
     const clear = document.querySelector('#clear');
-    const {api, catalog} = document.querySelector('#assistant').dataset;
+    const {api, catalog, scope} = document.querySelector('#assistant').dataset;
     let loaded = false;
 
     function bubble(role, text, products = []) {
@@ -38,11 +38,12 @@
         const token = document.querySelector('meta[name=csrf]').content;
         const header = document.querySelector('meta[name=csrf-header]').content;
         const response = await fetch(api + (method === 'POST' ? '' : '/history'), {
-            method, headers: {[header]: token, 'Content-Type':'application/json'},
+            method, headers: {[header]: token, 'X-Provider-Scope': scope, 'Content-Type':'application/json'},
             body: message ? JSON.stringify({message}) : undefined,
             signal: AbortSignal.timeout(method === 'POST' ? 105000 : 30000)
         });
         if (response.redirected || [401,403].includes(response.status)) throw Error('Please sign in again.');
+        if (response.status === 412) throw Error('The AI provider changed. Reload this page before sending a message.');
         if (response.status === 429) throw Error('Too many questions. Try again in a minute.');
         if (response.status === 409) throw Error('Wait for the current answer.');
         if (!response.ok) throw Error('Assistant unavailable. Please try again later.');
@@ -108,6 +109,7 @@
         input.value = '';
         run('Thinking…', async () => {
             const answer = await request('POST', message);
+            if (answer.model) document.getElementById('chat-model').textContent = answer.model;
             bubble('assistant', answer.message, answer.products);
         });
     };

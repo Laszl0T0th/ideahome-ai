@@ -1,5 +1,25 @@
 (() => {
     const $ = id => document.getElementById(id);
+    function showCloudNotice() {
+        const notice = $('cloud-consent');
+        const cloud = $('provider').value === 'cloud';
+        notice.hidden = !cloud;
+        notice.querySelector('input').required = cloud;
+        notice.querySelector('input').checked = false;
+    }
+    $('provider').addEventListener('change', () => {
+        showCloudNotice();
+        if (['ollama', 'nanochat', 'local-ai'].includes($('provider').value)) {
+            $('provider-form').requestSubmit();
+        }
+    });
+    showCloudNotice();
+    $('provider-form').addEventListener('submit', event => {
+        const button = event.currentTarget.querySelector('button');
+        button.disabled = true;
+        button.textContent = 'Applying…';
+        $('provider-scope').textContent = 'Checking the selected provider. Local startup may take a few seconds.';
+    });
     const api = document.querySelector('main').dataset.api;
     const fmt = time => new Date(time).toLocaleString(undefined, {dateStyle:'medium', timeStyle:'short'});
     async function read(path) {

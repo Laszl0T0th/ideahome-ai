@@ -23,6 +23,11 @@ public class ConversationService {
         private List<Long> ids = List.of();
         private final Deque<Long> requests = new ArrayDeque<>();
         private boolean busy;
+        private String scope;
+
+        public synchronized List<Message> history(String expectedScope) {
+            return Objects.equals(scope, expectedScope) ? history() : List.of();
+        }
 
         public synchronized List<Message> history() { return List.copyOf(history); }
         public synchronized List<Long> ids() { return ids; }
@@ -37,11 +42,15 @@ public class ConversationService {
             if (busy) throw new ResponseStatusException(HttpStatus.CONFLICT, "A request is in progress.");
         }
 
-        public synchronized void begin(int limit) {
+        public synchronized void begin(int limit, String nextScope) {
             checkIdle();
             long now = System.currentTimeMillis();
             while (!requests.isEmpty() && requests.getFirst() <= now - 60000) requests.removeFirst();
             if (requests.size() >= limit) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
+            if (!Objects.equals(scope, nextScope)) {
+                clear();
+                scope = nextScope;
+            }
             requests.addLast(now);
             busy = true;
         }

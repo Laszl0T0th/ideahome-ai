@@ -13,14 +13,14 @@ class ConversationServiceTest {
     @Test
     void clearingHistoryRespectsInFlightRequestAndDoesNotResetRateLimit() {
         var conversation = new ConversationService.Conversation();
-        conversation.begin(1);
+        conversation.begin(1, "local");
         assertThatThrownBy(conversation::clear).isInstanceOfSatisfying(ResponseStatusException.class,
                 ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
-        assertThatThrownBy(() -> conversation.begin(1)).isInstanceOfSatisfying(ResponseStatusException.class,
+        assertThatThrownBy(() -> conversation.begin(1, "local")).isInstanceOfSatisfying(ResponseStatusException.class,
                 ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
         conversation.finish();
         conversation.clear();
-        assertThatThrownBy(() -> conversation.begin(1)).isInstanceOfSatisfying(ResponseStatusException.class,
+        assertThatThrownBy(() -> conversation.begin(1, "local")).isInstanceOfSatisfying(ResponseStatusException.class,
                 ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
     }
 

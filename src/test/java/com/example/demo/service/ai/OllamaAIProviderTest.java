@@ -38,6 +38,20 @@ class OllamaAIProviderTest {
                 exchange.getResponseBody().write(bytes);
             }
         });
+        server.createContext("/api/tags", exchange -> {
+            try (exchange) {
+                var bytes = """
+                        {"models":[{"name":"qwen2.5:1.5b","capabilities":["completion"]},
+                                   {"name":"qwen2.5:3b","capabilities":["completion"]},
+                                   {"name":"embed","capabilities":["embedding"]},
+                                   {"name":"alias","remote_host":"remote","capabilities":["completion"]},
+                                   {"name":"large:cloud","capabilities":["completion"]}]}
+                        """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
         server.start();
         try (var context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().setActiveProfiles("ollama");
@@ -57,6 +71,15 @@ class OllamaAIProviderTest {
             assertThat(json.at("/messages/1/content").asString()).isEqualTo("LED?");
             assertThat(json.at("/messages/2/role").asString()).isEqualTo("assistant");
             assertThat(json.at("/messages/3/content").asString()).isEqualTo("Ár?");
+            var ollama = (OllamaAIProvider) provider;
+            var pending = provider.forRequest();
+            assertThat(ollama.installedModels()).containsExactly("qwen2.5:1.5b", "qwen2.5:3b");
+            assertThat(ollama.select("alias")).isFalse();
+            assertThat(ollama.select("qwen2.5:3b")).isTrue();
+            pending.getCompletion("Ár?", products, List.of());
+            assertThat(JsonMapper.builder().build().readTree(body.get()).path("model").asString()).isEqualTo("qwen2.5:1.5b");
+            provider.getCompletion("Ár?", products, List.of());
+            assertThat(JsonMapper.builder().build().readTree(body.get()).path("model").asString()).isEqualTo("qwen2.5:3b");
             response.set("{}");
             assertThatIllegalStateException().isThrownBy(() -> provider.getCompletion("Ár?", products, List.of()));
         } finally {
@@ -67,9 +90,15 @@ class OllamaAIProviderTest {
     @Test
     @EnabledIfSystemProperty(named = "ollama.smoke", matches = "true")
     void realLocalCatalogAnswer() {
-        var provider = new OllamaAIProvider(System.getProperty("ollama.model", "qwen2.5:3b"), 11434);
-        String answer = provider.getCompletion("Hány USD a Lamp ára? Csak számmal válaszolj.", products, List.of());
-        System.out.println(provider.model() + " -> " + answer);
-        assertThat(answer).contains("10");
+        var servers = new LocalModelServers(System.getProperty("app.research.home", "../ai-research"), 11434);
+        try {
+            servers.start("ollama");
+            var provider = new OllamaAIProvider(System.getProperty("ollama.model", "qwen2.5:3b"), 11434);
+            String answer = provider.getCompletion("Hány USD a Lamp ára? Csak számmal válaszolj.", products, List.of());
+            System.out.println(provider.model() + " -> " + answer);
+            assertThat(answer).contains("10");
+        } finally {
+            servers.close();
+        }
     }
 }

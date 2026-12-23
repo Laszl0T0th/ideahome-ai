@@ -22,43 +22,73 @@ The 15 product photos, 19 slide illustrations and Alibaba Cloud logo are
 bundled in `src/main/resources/static/images/`. Rebuild after changing files.
 Category icons are used when photos are missing.
 
-## Local providers
+## Choosing a provider
 
-Select one Spring profile in IntelliJ and restart the application. The normal
-database, login and catalog setup still applies. Local profiles do not use
-DashScope credentials or fall back to cloud chat. The status endpoint reports
-configuration only. Test the model separately to verify availability.
+Leave IntelliJ **Active profiles** empty for Ollama. Spring uses
+`spring.profiles.default=ollama` when no profile is active. Explicit settings,
+including an inherited `SPRING_PROFILES_ACTIVE`, take precedence. If your shell
+sets this variable, clear it in the IntelliJ run configuration. Keep the
+existing database, login and catalog settings.
+
+Sign in as ADMIN and open **AI Research → AI provider**. Selecting a local
+service switches immediately. For Alibaba Cloud, confirm the data transfer
+and click **Apply provider**. The choice applies to every user of this Java
+instance until restart. Other Spring settings keep their startup values.
+
+The switch checks the configured Ollama model against the local list or sends
+a synthetic question to the local nanochat classifier. Alibaba Cloud is
+selectable only with valid cloud configuration and an explicit confirmation.
+Cloud credentials are not tested with a live request. There is no automatic
+fallback to a different provider.
+
+After a provider change, reload open catalog pages. New requests start a
+separate conversation. Earlier turns and product references are never passed
+to the next provider. In-flight requests finish on their original provider.
+API clients should send the `scope` from `GET /api/ai/status` as the
+`X-Provider-Scope` header on chat POSTs. A stale scope returns HTTP 412.
+After switching to cloud at runtime the current scope is required.
 
 | SPRING_PROFILES_ACTIVE | Server | Purpose |
 | --- | --- | --- |
 | local-ai | None | Deterministic catalog fixture |
-| ollama | 127.0.0.1:11434 | Local Qwen chat with history and selected facts |
-| nanochat | 127.0.0.1:11435 | Experimental Hungarian price / stock classification |
+| Leave empty or set `ollama` | 127.0.0.1:11434 | Local Qwen chat with history and selected facts |
+| nanochat | 127.0.0.1:11435 | Experimental Hungarian price and stock classification |
+| cloud | DashScope HTTPS endpoint | Alibaba Cloud with configured credentials |
 
-Start both local servers from the Java project with
-`(cd ../ai-research && ./start-local.sh)`. Stop them with Ctrl+C.
-See the sibling research README for training and benchmark commands.
-To start only Ollama, use the following commands instead.
+Java starts the selected local server directly from `../ai-research`.
+Set `APP_RESEARCH_HOME` to the absolute workspace path if the Java working
+directory differs. The startup profile counts as the initial selection.
+Choose `local-ai` at startup to wait for an admin selection before starting
+any local model. No terminal or start script is needed.
 
-```bash
-cd ../ai-research
-OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 ./ollama/bin/ollama serve
-```
+On a switch, Java waits for the new listener and checks the provider before
+changing the selection. If startup fails the previous provider stays active.
+See `ollama.log` or `serve.log` under the research workspace and use
+**Apply provider** to retry. The previous managed server stops after its
+pending replies. Selecting offline or cloud stops both managed servers.
+Normal Spring shutdown also stops managed processes. An existing external
+server is reused and left running. Its status is shown in the dashboard.
 
-In another terminal, use `./ollama/bin/ollama list` from that directory.
 The default is `qwen2.5:3b`. Set `APP_OLLAMA_MODEL=qwen2.5:1.5b` for the
 smaller model. The native chat request uses 4096 context tokens, up to 500
 generated tokens and a 90 second read timeout. Set `APP_OLLAMA_PORT` if needed.
 The first CUDA request can take longer than subsequent requests.
 
-The experimental nanochat profile requires the sibling research checkout
-and its trained intent.pt. In that directory, run
-`CUDA_VISIBLE_DEVICES="" .venv/bin/python intent.py serve`.
+With Ollama selected, sign in as ADMIN, open **AI Research** and
+choose **Local Ollama model → Apply model**. The list includes installed local
+models that advertise the completion capability in `/api/tags`. Reload the page
+after installing a model. The server rechecks availability before switching.
+No download or warm-up runs on selection. All users of this application instance
+share the choice until restart. In-flight requests retain their model and chat
+history is preserved. Switching Spring profiles still requires a restart.
+
+The experimental nanochat provider requires the sibling research checkout
+and its trained intent.pt. The app launches its Python interpreter in CPU mode.
 The model receives only the latest question and predicts price, stock or other.
 Java formats current values from the selected products. This exercise uses
 synthetic training examples and supports a narrow set of Hungarian phrases.
 
-Run the optional live checks from the Java project with the servers running.
+Run the optional live checks from the Java project. They start their own servers when needed.
 
 ```bash
 mvn -Dtest=OllamaAIProviderTest,OllamaCatalogChatTest -Dollama.smoke=true test
@@ -68,7 +98,7 @@ mvn -Dtest=LocalModelTest -Drag.smoke=true test
 
 ## Optional cloud Qwen integration
 
-The catalog and slides work offline. Set these environment variables in the
+Choose `cloud` at startup or select Alibaba Cloud on the dashboard. Set these environment variables in the
 IntelliJ run configuration or the server environment to enable chat.
 
 | Variable | Value |
@@ -86,9 +116,7 @@ and fragments from the URL. Invalid endpoints, keys containing spaces or
 control characters, and timeouts outside 1–2,147,483,647 milliseconds
 leave chat offline. The default timeout is 20 seconds (`app.ai.timeout`).
 Each request allows up to 500 output tokens. SDK retries are disabled.
-To switch providers, supply another `AIProvider` bean
-in place of the Qwen adapter. Product selection, session history and limits
-remain in the application.
+Product selection, session history and limits remain in the application.
 
 The server adds `/chat/completions` to the base URL. Keep the key out of
 source control. Check the [Alibaba Cloud endpoint guide](https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope)
@@ -116,7 +144,7 @@ Spring Security's CSRF token. The supplied chat client sends the token header.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | /api/ai/status | Configuration state and model |
+| GET | /api/ai/status | Configuration state, model and provider scope |
 | POST | /api/ai/chat | JSON body `{"message":"Compare thermostats"}`, up to 1,000 characters |
 | GET | /api/ai/chat/history | Recent successful turns for this session |
 | DELETE | /api/ai/chat/history | Clear local conversation |
@@ -128,8 +156,9 @@ providers. The Qwen adapter tests bind a temporary HTTP server to
 ## AI Research Dashboard
 
 Sign in with the ADMIN role. Open the product catalog and choose **AI Research**,
-or go to `/admin/research`. Only admins can view the dashboard or use its two
-read-only endpoints.
+or go to `/admin/research`. Only admins can view the dashboard, read hardware and experiment data,
+or change the provider and model. Both settings use CSRF-protected POST
+requests to `/admin/research/provider` and `/admin/research/model` respectively.
 
 ### Monitor hardware
 

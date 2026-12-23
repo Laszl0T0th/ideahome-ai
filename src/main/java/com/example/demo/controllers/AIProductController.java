@@ -2,7 +2,7 @@ package com.example.demo.controllers;
 
 import com.example.demo.service.ProductService;
 import com.example.demo.dto.ProductDto;
-import com.example.demo.service.ai.AIProvider;
+import com.example.demo.service.ai.ProviderSelection;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.core.io.ClassPathResource;
@@ -17,7 +17,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class AIProductController {
     private final ProductService products;
-    private final AIProvider provider;
+    private final ProviderSelection selection;
 
     private boolean hasPhoto(ProductDto product) {
         String path = product.imageUrl();
@@ -33,7 +33,9 @@ public class AIProductController {
         model.addAttribute("photos", items.stream().filter(this::hasPhoto).map(ProductDto::id).toList());
         model.addAttribute("categories", items.stream().map(ProductDto::category)
                 .filter(Objects::nonNull).distinct().sorted().toList());
-        model.addAttribute("ai", provider);
+        var current = selection.current();
+        model.addAttribute("ai", current.provider());
+        model.addAttribute("providerScope", current.scope());
         return "ai-products/index";
     }
 
@@ -43,7 +45,9 @@ public class AIProductController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         model.addAttribute("product", item);
         model.addAttribute("photos", hasPhoto(item) ? java.util.List.of(item.id()) : java.util.List.of());
-        model.addAttribute("ai", provider);
+        var current = selection.current();
+        model.addAttribute("ai", current.provider());
+        model.addAttribute("providerScope", current.scope());
         return "ai-products/details";
     }
 }

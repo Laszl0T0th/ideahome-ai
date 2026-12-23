@@ -24,23 +24,25 @@ NANOCHAT_DTYPE=float32 .venv/bin/python intent.py train
 ```
 
 Extract Ollama for Linux amd64 into the `ollama` folder inside `ai-research`.
-The start script expects to find it at `./ollama/bin/ollama`.
+For first-time setup only, download the models using an Ollama installation
+that has access to the same model directory. The default model is qwen2.5:3b.
+The comparison also uses qwen2.5:1.5b.
 
-## Start the local servers
+## Select a local server
 
-Run `./start-local.sh` from `ai-research`. Keep the terminal open.
-In a second terminal, go to the same folder and download both models.
+Start the Java application. In **AI Research → AI provider** choose Ollama or
+Nanochat. The selection applies immediately. Java starts the selected process and
+stops the previous one when its requests finish. Select **Offline test** to
+release both managed servers. Servers running outside Java remain external.
+The standalone start-local.sh script is only for independent experiments.
 
-```bash
-./ollama/bin/ollama pull qwen2.5:1.5b
-./ollama/bin/ollama pull qwen2.5:3b
-```
+Java expects `ollama/bin/ollama`, `.venv/bin/python`, `intent.py` and
+`intent.pt` in the research workspace. It defaults to `../ai-research`.
+Override it with `APP_RESEARCH_HOME` if needed. Check `ollama.log` and
+`serve.log` in that directory if startup fails.
 
-Both servers accept connections only from your computer. If a port is busy,
-check the last lines of `ollama.log` and `serve.log`. Press Ctrl+C in the
-first terminal to stop both servers. They do not start automatically at boot.
-
-In IntelliJ, choose one active Spring profile in the Java run configuration.
+In IntelliJ, leave **Active profiles** empty to use Ollama automatically.
+Set an explicit profile only to override this default.
 Keep your existing database and login settings.
 
 | Profile | What it does |
@@ -81,7 +83,7 @@ the first 15 words and uses the final position to choose one of three labels
 NANOCHAT_DTYPE=float32 .venv/bin/python intent.py train
 ```
 
-Training replaces `intent.pt`. Restart the server to load the new model.
+Training replaces `intent.pt`. Switch to Offline test and back to Nanochat to load the new model.
 
 ## AI Research Dashboard
 

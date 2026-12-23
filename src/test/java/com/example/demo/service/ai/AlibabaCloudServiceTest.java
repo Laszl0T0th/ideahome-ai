@@ -182,14 +182,14 @@ class AlibabaCloudServiceTest {
         memory.remember(session, "Earlier question", "Earlier reply", List.of(product));
         var originalHistory = session.history();
         var service = new AIChatService(config, catalog, new AIProductGuardService(),
-                new ProductSearchService(config), org.mockito.Mockito.mock(ProductVectorIndex.class), memory, provider);
+                new ProductSearchService(config), org.mockito.Mockito.mock(ProductVectorIndex.class), memory);
         var logger = (Logger) LoggerFactory.getLogger(AIChatService.class);
         var events = new ListAppender<ILoggingEvent>();
         events.start();
         logger.addAppender(events);
         try {
             for (int i = 0; i < 4; i++) {
-                assertThatThrownBy(() -> service.ask("Lamp price?", session))
+                assertThatThrownBy(() -> service.ask("Lamp price?", session, provider, null))
                         .isInstanceOfSatisfying(ResponseStatusException.class, ex -> {
                             assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
                             assertThat(ex.getReason()).isNull();

@@ -1,6 +1,11 @@
 package com.example.demo.controllers;
 
-import com.example.demo.service.ai.AIProvider;
+import com.example.demo.service.ai.ProviderSelection;
+import com.example.demo.service.ai.OllamaAIProvider;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import com.sun.management.OperatingSystemMXBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -20,23 +25,68 @@ import java.util.concurrent.TimeUnit;
 @Controller
 @RequestMapping("/admin/research")
 public class ResearchController {
-    private final AIProvider provider;
+    private final ProviderSelection selection;
     private final Path directory;
     private final JsonMapper json = JsonMapper.builder().build();
     private Hardware cached;
     private long sampled;
 
-    public ResearchController(AIProvider provider, @Value("${app.research.directory:../ai-research/results}") String directory) {
-        this.provider = provider;
+    public ResearchController(ProviderSelection selection, @Value("${app.research.directory:../ai-research/results}") String directory) {
+        this.selection = selection;
         // Spring PathEditor treats parent-relative paths as servlet resources under Tomcat.
         this.directory = Path.of(directory).toAbsolutePath().normalize();
     }
 
     @GetMapping
     public String page(Model model) {
+        var current = selection.current();
+        var provider = current.provider();
+        model.addAttribute("serverStatus", selection.serverStatus(current));
+        model.addAttribute("options", selection.options());
+        model.addAttribute("activeId", current.option().id());
+        if (provider instanceof OllamaAIProvider ollama) {
+            try {
+                model.addAttribute("installedModels", ollama.installedModels());
+            } catch (RestClientException unavailable) {
+                model.addAttribute("registryOffline", true);
+            }
+        }
         model.addAttribute("provider", provider.configured() ? provider.model() : "Offline");
         model.addAttribute("ragAdmin", true);
         return "ai-products/research";
+    }
+
+    @PostMapping("/provider")
+    public String changeProvider(@RequestParam String id,
+                                 @RequestParam(defaultValue = "false") boolean confirmCloud,
+                                 RedirectAttributes redirect) {
+        if ("cloud".equals(id) && !confirmCloud) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        try {
+            boolean changed = selection.select(id);
+            redirect.addFlashAttribute("modelNotice", changed
+                    ? "Provider selected. Reload open chat pages before sending a new question."
+                    : "Provider or model unavailable. Check the configured model and try again.");
+        } catch (RestClientException | IllegalStateException unavailable) {
+            org.slf4j.LoggerFactory.getLogger(ResearchController.class).warn("Provider startup failed", unavailable);
+            redirect.addFlashAttribute("modelNotice", "Provider unavailable. Selection unchanged. Check the local server logs.");
+        }
+        return "redirect:/admin/research";
+    }
+
+    @PostMapping("/model")
+    public String changeModel(@RequestParam String model, RedirectAttributes redirect) {
+        if (!(selection.current().provider() instanceof OllamaAIProvider ollama)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+        try {
+            if (!ollama.select(model)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            redirect.addFlashAttribute("modelNotice", "Model selected for new requests: " + model);
+        } catch (RestClientException unavailable) {
+            redirect.addFlashAttribute("modelNotice", "Cannot reach Ollama. The active model was not changed.");
+        }
+        return "redirect:/admin/research";
     }
 
     public record Training(String recorded, List<Double> losses, long parameters, int examples,

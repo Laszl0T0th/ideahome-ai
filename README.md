@@ -65,6 +65,13 @@ Set `app.employee.upload-root` to a private, persistent directory outside the we
 | `employee-photos/` | Stores new photos. The application needs write access here. After a replacement or deletion commits, it removes the previous managed photo if no other employee references it. Failed file deletions are retried in memory every minute while the application runs. |
 | `images/` | Reads existing photos without moving, rewriting or deleting them. The same format and size limits apply when displaying them. If you change the upload root, keep this directory available under the new root. |
 
+## Default assistant
+
+Leave **Active profiles** empty in IntelliJ to start Ollama automatically with
+`qwen2.5:3b`. The local workspace is described in [AI Products](AI_PRODUCTS.md#choosing-a-provider).
+An explicit profile takes precedence. If your shell exports `SPRING_PROFILES_ACTIVE`,
+clear that variable in the run configuration to use the project default.
+
 ## Test the assistant locally
 
 With the database and login set up as above, set `SPRING_PROFILES_ACTIVE=local-ai` in IntelliJ or run
@@ -77,7 +84,7 @@ The profile enables chat without an API key and excludes the Qwen provider even 
 
 ## Optional Qwen assistant
 
-Set `AI_ENABLED=true`, `DASHSCOPE_BASE_URL` and `DASHSCOPE_API_KEY` on the server. Spring AI’s `ChatClient` calls DashScope with `qwen-plus` by default. See [AI Products setup and API reference](AI_PRODUCTS.md) for endpoint configuration, request limits and session behavior.
+Select the `cloud` startup profile or switch to Alibaba Cloud in AI Research. Set `AI_ENABLED=true`, `DASHSCOPE_BASE_URL` and `DASHSCOPE_API_KEY` on the server. Spring AI’s `ChatClient` calls DashScope with `qwen-plus` by default. See [AI Products setup and API reference](AI_PRODUCTS.md) for endpoint configuration, request limits and session behavior.
 
 Try asking “Compare thermostats”, then “Which one is cheaper?” The search service scores catalog words and category matches. It passes a shortlist and recent conversation turns to the configured cloud provider. Check the linked product records for current prices. Avoid entering sensitive information in chat.
 
