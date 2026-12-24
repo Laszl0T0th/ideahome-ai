@@ -27,3 +27,16 @@
 - Run relevant tests after code changes.
 - Report test results and known issues.
 - Avoid unrelated code changes.
+
+## Branch Management
+- Create new branches only from branches that contain AGENTS.md and audit ignore rules.
+- Keep AGENTS.md and audit ignore rules in every new branch.
+- Verify audit protection after creating or switching branches.
+- Never remove or bypass security hooks.
+- Never use --no-verify to bypass security checks.
+- Verify that no confidential audit files exist in commits before pushing.
+
+## Security Hooks
+- Keep the pre-commit and pre-push hooks in .githooks/.
+- Ensure security hooks are installed and active before committing or pushing.
+- Verify hook protection after cloning the repository.
