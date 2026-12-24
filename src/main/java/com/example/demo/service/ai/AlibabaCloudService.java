@@ -33,13 +33,18 @@ class AlibabaCloudService implements AIProvider {
     }
 
     @Override
-    public String getCompletion(String question, List<ProductDto> products, List<Message> history) {
+    public Completion complete(String question, List<ProductDto> products, List<Message> history) {
         if (client == null) throw new IllegalStateException("AI is not configured");
         var messages = CatalogPrompt.messages(question, products, history);
         try {
-            String answer = client.prompt().messages(messages).call().content();
+            var response = client.prompt().messages(messages).call().chatResponse();
+            if (response == null || response.getResult() == null) throw new IllegalStateException("Missing model response");
+            String answer = response.getResult().getOutput().getText();
             if (answer == null || answer.isBlank()) throw new IllegalStateException("Missing model response");
-            return answer;
+            var usage = response.getMetadata().getUsage();
+            boolean reported = usage != null && usage.getTotalTokens() != null && usage.getTotalTokens() > 0;
+            return new Completion(answer, "Cloud · " + model(), reported ? usage.getPromptTokens() : null,
+                    reported ? usage.getCompletionTokens() : null);
         } catch (RestClientResponseException ex) {
             throw AIProviderFailure.fromAlibaba(ex, settings.getApiKey(), messages);
         }

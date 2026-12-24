@@ -98,3 +98,4 @@ summary { cursor:pointer }
 .deck button { background:#80ecd1; color:#0d2637 }
 .deck button:hover { background:#b5ffed }
 @media(max-width:500px) { .deck button { padding:10px; font-size:13px } .controls { gap:4px } }
+#messages small {display:block;margin-top:8px;color:#536c77;font-size:12px;font-variant-numeric:tabular-nums}

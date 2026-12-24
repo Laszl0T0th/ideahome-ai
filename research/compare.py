@@ -1,6 +1,7 @@
 import json
 from report import publish
 import statistics
+import uuid
 import urllib.request
 
 def post(data):
@@ -18,6 +19,8 @@ for size in ["1.5b", "3b"]:
         result = post({"model":model,"stream":False,"options":{"temperature":0,"num_ctx":4096,"num_predict":40},
             "messages":[{"role":"system","content":f"Lamp: USD {price}, stock 5"},
                         {"role":"user","content":"Hány USD a Lamp ára? Csak számmal válaszolj."}]})
+        publish("usage-" + str(uuid.uuid4()), model=model,
+                input=result.get("prompt_eval_count"), output=result.get("eval_count"))
         t = result["total_duration"]/1e6
         print(model, price, result["message"]["content"].strip(), round(t,2), "ms", flush=True)
         if price != 10:

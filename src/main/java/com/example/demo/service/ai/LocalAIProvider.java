@@ -26,9 +26,10 @@ class LocalAIProvider implements AIProvider {
     }
 
     @Override
-    public String getCompletion(String question, List<ProductDto> products, List<Message> history) {
-        return products.stream()
+    public Completion complete(String question, List<ProductDto> products, List<Message> history) {
+        String text = products.stream()
                 .map(p -> "%s (%s) — USD %s, stock: %d".formatted(p.name(), p.category(), p.price(), p.stock()))
                 .collect(Collectors.joining("\n", "[Local test]\n", ""));
+        return new Completion(text, null, null, null);
     }
 }

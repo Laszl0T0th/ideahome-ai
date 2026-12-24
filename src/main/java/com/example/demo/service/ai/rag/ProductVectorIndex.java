@@ -2,6 +2,7 @@ package com.example.demo.service.ai.rag;
 
 import com.example.demo.dto.ProductDto;
 import com.example.demo.service.ProductService;
+import com.example.demo.service.TokenUsage;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +23,7 @@ public class ProductVectorIndex implements AutoCloseable {
     private final RagProperties config;
     private final ProductService catalog;
     private final JdbcTemplate jdbc;
+    private final TokenUsage usage;
     private final ScheduledExecutorService refresh = Executors.newSingleThreadScheduledExecutor();
     private final ExecutorService inference = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(2), Thread.ofPlatform().name("rag-query").factory());
@@ -59,7 +61,8 @@ public class ProductVectorIndex implements AutoCloseable {
             if (model == null) {
                 // Avoid starting a native session while the vector schema is unavailable.
                 jdbc.execute("SELECT product_id, content_hash, embedding FROM product_embeddings WHERE 1=0");
-                model = new LocalModel(config);
+                model = new LocalModel(config, count ->
+                        usage.record("E5 · " + config.getModel(), "Embedding", count, 0));
             }
             return true;
         } catch (Exception | LinkageError failure) {

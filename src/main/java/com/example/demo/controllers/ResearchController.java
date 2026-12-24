@@ -1,5 +1,7 @@
 package com.example.demo.controllers;
 
+import com.example.demo.service.TrainingReport;
+
 import com.example.demo.service.ai.ProviderSelection;
 import com.example.demo.service.ai.OllamaAIProvider;
 import org.springframework.web.client.RestClientException;
@@ -43,6 +45,10 @@ public class ResearchController {
         var provider = current.provider();
         model.addAttribute("serverStatus", selection.serverStatus(current));
         model.addAttribute("options", selection.options());
+        model.addAttribute("usageModels", selection.options().stream()
+                .filter(o -> o.id().equals("ollama") || o.id().equals("cloud"))
+                .map(o -> (o.id().equals("ollama") ? "Ollama · " : "Cloud · ") + o.provider().model())
+                .toList());
         model.addAttribute("activeId", current.option().id());
         if (provider instanceof OllamaAIProvider ollama) {
             try {
@@ -89,18 +95,16 @@ public class ResearchController {
         return "redirect:/admin/research";
     }
 
-    public record Training(String recorded, List<Double> losses, long parameters, int examples,
-                           int checks, int correct, double peakMiB) {}
     public record Sample(double ms, int tokens, long durationNs, boolean exact) {}
     public record Run(String model, List<Sample> samples) {}
     public record Comparison(String recorded, List<Run> runs) {}
     public record Report<T>(String source, T data) {}
-    public record Reports(Report<Training> training, Report<Comparison> comparison) {}
+    public record Reports(Report<TrainingReport> training, Report<Comparison> comparison) {}
 
     @GetMapping("/reports")
     @ResponseBody
     public Reports reports() {
-        return new Reports(read("training.json", Training.class), read("comparison.json", Comparison.class));
+        return new Reports(read("training.json", TrainingReport.class), read("comparison.json", Comparison.class));
     }
 
     private <T> Report<T> read(String file, Class<T> type) {

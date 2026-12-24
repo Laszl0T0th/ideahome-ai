@@ -74,16 +74,61 @@ The raw logs are `benchmark.log`, `compare.log` and `train.log`.
 
 ## Train the question classifier again
 
-The model uses two Transformer blocks from nanochat's GPT code. It reads
+For live progress, open **AI Research → Train the intent classifier** as
+an administrator. Choose [training settings](../AI_PRODUCTS.md#train-the-nanochat-intent-classifier)
+and click **Start training**. The dashboard passes a JSON object via `--config`.
+The dashboard sends the latest saved **Dataset Manager** version from MySQL
+as a temporary JSON file via `--dataset`. Existing workspaces need the updated
+`intent.py` from this directory. New checkpoints store the vocabulary and training configuration.
+CPU inference rebuilds the saved architecture in FP32. Older checkpoints
+use the original architecture. The dashboard reads each completed step from the Python process. It saves
+the model and report in `model-versions/vN/` after successful completion.
+Use [Model Manager](../AI_PRODUCTS.md#model-manager) to activate or restore a version. **Stop training** discards the temporary run.
+Use the dashboard or the command line one at a time to avoid competing writes.
+
+The command below is an alternative for standalone experiments.
+
+By default the model uses two Transformer blocks from nanochat's GPT code. It reads
 the first 15 words and uses the final position to choose one of three labels
-(`price`, `stock` or `other`). Training uses 105 examples made from
+(`price`, `stock` or `other`). Standalone training without `--dataset` uses 105 examples made from
 21 Hungarian sentence patterns and five product names.
 
 ```bash
-NANOCHAT_DTYPE=float32 .venv/bin/python intent.py train
+.venv/bin/python intent.py train --steps 100
+# A smaller CPU experiment
+.venv/bin/python intent.py train --config '{"device":"cpu","steps":50,"batchSize":16,"embedding":64}'
 ```
 
-Training replaces `intent.pt`. Switch to Offline test and back to Nanochat to load the new model.
+Standalone training replaces `intent.pt` directly. Switch to Offline test and back to Nanochat to load the new model.
+
+## Token usage
+
+Copy the current `intent.py`, `compare.py` and `report.py` into an existing
+workspace. Restart a running Nanochat server to use the new response metadata.
+Dashboard training sends non-padding batch counts to Java alongside each loss.
+The local comparison script writes one metadata-only `usage-<uuid>.json` per
+question in its results directory. Spring imports these files into MySQL
+and removes them after successful delivery. Configure `AI_RESEARCH_DIR` and
+`app.research.directory` to point to the same results folder. The default is
+`../ai-research/results` relative to the Java project. Standalone Python training
+outside the dashboard does not publish token usage to the database.
+
+See [Token usage](../AI_PRODUCTS.md#token-usage) for the counting rules.
+
+## Experiment Tracking
+
+The dashboard passes a UUID via `--run-id` so the checkpoint, training report
+and MySQL history share one identifier. Update `intent.py` in the local workspace
+when upgrading. See [Experiment Tracking](../AI_PRODUCTS.md#experiment-tracking)
+for report imports, elapsed time and comparisons.
+
+## Model Playground
+
+The [dashboard](../AI_PRODUCTS.md#model-playground) launches `intent.py playground`
+for each question. It reads the request from standard input and returns a JSON
+array with one result per selected checkpoint. The versions must already exist
+in the workspace under `model-versions/vN/intent.pt`. The worker runs on CPU
+even when training uses CUDA. Update `intent.py` in existing workspaces to enable it.
 
 ## AI Research Dashboard
 

@@ -127,6 +127,7 @@ class AlibabaCloudServiceTest {
     void verifiesRequestAndRejectsMissingContentWithoutCallingCloud() {
         responses.add(new Response(200, """
                 {"id":"abc","created":1,"object":"chat.completion","model":"qwen-plus",
+                 "usage":{"prompt_tokens":47,"completion_tokens":3,"total_tokens":50},
                  "choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"USD 10"}}]}
                 """));
         responses.add(new Response(200, """
@@ -135,7 +136,8 @@ class AlibabaCloudServiceTest {
         var items = List.of(new ProductDto(1, "Lamp", "LED", BigDecimal.TEN, "Lighting", 1, null));
         var history = List.of(new AIProvider.Message("user", "Previous question"),
                 new AIProvider.Message("assistant", "Previous reply"));
-        assertThat(provider.getCompletion("How much? {price}", items, history)).isEqualTo("USD 10");
+        assertThat(provider.complete("How much? {price}", items, history))
+                .isEqualTo(new AIProvider.Completion("USD 10", "Cloud · qwen-plus", 47, 3));
         var request = requests.remove();
         assertThat(request.path()).isEqualTo("/compatible-mode/v1/chat/completions");
         assertThat(request.authorization()).isEqualTo("Bearer test-key");
@@ -182,7 +184,8 @@ class AlibabaCloudServiceTest {
         memory.remember(session, "Earlier question", "Earlier reply", List.of(product));
         var originalHistory = session.history();
         var service = new AIChatService(config, catalog, new AIProductGuardService(),
-                new ProductSearchService(config), org.mockito.Mockito.mock(ProductVectorIndex.class), memory);
+                new ProductSearchService(config), org.mockito.Mockito.mock(ProductVectorIndex.class), memory,
+                org.mockito.Mockito.mock(com.example.demo.service.TokenUsage.class));
         var logger = (Logger) LoggerFactory.getLogger(AIChatService.class);
         var events = new ListAppender<ILoggingEvent>();
         events.start();

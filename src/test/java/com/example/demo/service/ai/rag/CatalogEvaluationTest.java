@@ -69,7 +69,7 @@ class CatalogEvaluationTest {
         var latencies = new ArrayList<Long>();
         var ranks = new TreeMap<String, List<Double>>();
         var metrics = new TreeMap<String, List<Integer>>();
-        try (var index = new ProductVectorIndex(config, catalog, db)) {
+        try (var index = new ProductVectorIndex(config, catalog, db, org.mockito.Mockito.mock(com.example.demo.service.TokenUsage.class))) {
             index.reload();
             assertThat(index.scores("lamp", products)).hasSize(products.size()).isNotEmpty();
             assertThat(index.translationCount()).as("Localized vector coverage")

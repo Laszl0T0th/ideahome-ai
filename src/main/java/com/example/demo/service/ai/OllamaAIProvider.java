@@ -14,7 +14,7 @@ import java.util.List;
 public final class OllamaAIProvider implements AIProvider {
     private record Request(String model, List<Message> messages, boolean stream, Options options) {}
     private record Options(int num_predict, int num_ctx) {}
-    private record Reply(Message message) {}
+    private record Reply(Message message, Integer prompt_eval_count, Integer eval_count) {}
 
     private record Tags(List<Tag> models) {}
     private record Tag(String name, List<String> capabilities, String remote_model, String remote_host) {
@@ -64,15 +64,15 @@ public final class OllamaAIProvider implements AIProvider {
     }
 
     @Override
-    public String getCompletion(String question, List<ProductDto> products, List<Message> history) {
-        return selected.getCompletion(question, products, history);
+    public Completion complete(String question, List<ProductDto> products, List<Message> history) {
+        return selected.complete(question, products, history);
     }
 
     private record Selected(String model, RestClient client) implements AIProvider {
         @Override public boolean configured() { return true; }
 
         @Override
-        public String getCompletion(String question, List<ProductDto> products, List<Message> history) {
+        public Completion complete(String question, List<ProductDto> products, List<Message> history) {
             var messages = CatalogPrompt.messages(question, products, history).stream()
                     .map(m -> new Message(m.getMessageType().getValue(), m.getText())).toList();
             var reply = client.post().uri("/api/chat")
@@ -82,7 +82,8 @@ public final class OllamaAIProvider implements AIProvider {
                     || reply.message().content() == null || reply.message().content().isBlank()) {
                 throw new IllegalStateException("Missing Ollama answer");
             }
-            return reply.message().content();
+            return new Completion(reply.message().content(), "Ollama · " + model,
+                    reply.prompt_eval_count(), reply.eval_count());
         }
     }
 }

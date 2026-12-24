@@ -7,3 +7,5 @@ get-pip.py
 ollama/
 nanochat/
 results/
+model-versions/
+.training-*/

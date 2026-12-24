@@ -3,6 +3,7 @@ package com.example.demo.service.ai;
 import com.example.demo.config.AIProperties;
 import com.example.demo.dto.ChatResponse;
 import com.example.demo.service.ProductService;
+import com.example.demo.service.TokenUsage;
 import com.example.demo.service.ai.rag.ProductVectorIndex;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +24,7 @@ public class AIChatService {
     private final ProductSearchService search;
     private final ProductVectorIndex index;
     private final ConversationService conversations;
+    private final TokenUsage usage;
 
     @Async
     public CompletableFuture<ChatResponse> ask(String question, ConversationService.Conversation conversation,
@@ -35,9 +37,9 @@ public class AIChatService {
             }
             var relevant = search.find(question, products.getProducts(), conversation.ids(), index::scores);
             if (relevant.isEmpty()) return reply(selected, "No matching products. Try a product name or category.");
-            String answer;
+            AIProvider.Completion result;
             try {
-                answer = selected.getCompletion(question, relevant, conversation.history());
+                result = selected.complete(question, relevant, conversation.history());
             } catch (AIProviderFailure failure) {
                 log.warn("{}", failure.getMessage());
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
@@ -45,14 +47,18 @@ public class AIChatService {
                 log.warn("AI provider failed ({})", ex.getClass().getSimpleName());
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
             }
-            conversations.remember(conversation, question, answer, relevant);
-            return CompletableFuture.completedFuture(new ChatResponse(answer, selected.model(), relevant));
+            if (result.usageModel() != null) {
+                usage.record(result.usageModel(), "Chat", result.input(), result.output());
+            }
+            conversations.remember(conversation, question, result.text(), relevant);
+            return CompletableFuture.completedFuture(new ChatResponse(result.text(), selected.model(), relevant,
+                    result.input(), result.output()));
         } finally {
             conversation.finish();
         }
     }
 
     private CompletableFuture<ChatResponse> reply(AIProvider provider, String text) {
-        return CompletableFuture.completedFuture(new ChatResponse(text, provider.model(), List.of()));
+        return CompletableFuture.completedFuture(new ChatResponse(text, provider.model(), List.of(), null, null));
     }
 }

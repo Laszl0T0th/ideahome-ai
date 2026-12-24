@@ -18,8 +18,14 @@ final class LocalModel implements EmbeddingModel, AutoCloseable {
     private final HuggingFaceTokenizer tokenizer;
     private final int dimensions;
     final String revision;
+    private final java.util.function.IntConsumer tokenCounter;
 
     LocalModel(RagProperties config) throws IOException, OrtException {
+        this(config, count -> {});
+    }
+
+    LocalModel(RagProperties config, java.util.function.IntConsumer tokenCounter) throws IOException, OrtException {
+        this.tokenCounter = tokenCounter;
         dimensions = config.getDimensions();
         if (dimensions < 1 || dimensions > 8192) throw new IllegalArgumentException("Invalid dimension");
         var model = config.getDirectory().resolve("model.onnx");
@@ -75,6 +81,7 @@ final class LocalModel implements EmbeddingModel, AutoCloseable {
                     if (mask[i] == 0) continue;
                     for (int j = 0; j < dimensions; j++) sum[j] += hidden[i][j];
                 }
+                tokenCounter.accept((int) Arrays.stream(mask).sum());
                 return Vectors.normalize(sum);
             }
         } catch (OrtException failure) {

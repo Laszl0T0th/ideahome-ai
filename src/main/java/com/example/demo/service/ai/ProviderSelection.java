@@ -8,6 +8,12 @@ import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.client.RestClientException;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import static java.nio.file.StandardCopyOption.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -85,6 +91,43 @@ public final class ProviderSelection {
             if (!inFlight.containsKey(previous)) servers.stop(previous);
         }
         return true;
+    }
+
+    // Hold the same lock used for chat dispatch until the new classifier passes its probe.
+    public synchronized void installNanochat(Path source, Path checkpoint) throws IOException {
+        String id = "nanochat";
+        if (inFlight.containsKey(id) || servers.externalNanochat())
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        boolean restart = active.option().id().equals(id);
+        Path pending = Files.createTempFile(checkpoint.getParent(), ".activate-", ".pt");
+        Path backup = pending.resolveSibling(pending.getFileName() + ".backup");
+        try {
+            Files.copy(source, pending, REPLACE_EXISTING);
+            if (Files.exists(checkpoint)) Files.copy(checkpoint, backup);
+            Files.move(pending, checkpoint, ATOMIC_MOVE, REPLACE_EXISTING);
+            if (!restart) return;
+            servers.stop(id);
+            try {
+                if (!select(id)) throw new IllegalStateException("Nanochat unavailable");
+                active = new Active(active.option(), UUID.randomUUID().toString());
+            } catch (RuntimeException failure) {
+                if (Files.exists(backup)) {
+                    Files.move(backup, checkpoint, ATOMIC_MOVE, REPLACE_EXISTING);
+                    try {
+                        select(id);
+                    } catch (RuntimeException recovery) {
+                        failure.addSuppressed(recovery);
+                    }
+                } else {
+                    Files.deleteIfExists(checkpoint);
+                }
+                log.error("Nanochat activation failed", failure);
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+            }
+        } finally {
+            Files.deleteIfExists(pending);
+            Files.deleteIfExists(backup);
+        }
     }
 
     // Register the request before dispatch to the async chat executor.

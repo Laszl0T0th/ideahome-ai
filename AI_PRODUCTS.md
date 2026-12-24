@@ -160,10 +160,46 @@ or go to `/admin/research`. Only admins can view the dashboard, read hardware an
 or change the provider and model. Both settings use CSRF-protected POST
 requests to `/admin/research/provider` and `/admin/research/model` respectively.
 
+### Token usage
+
+The dashboard polls once per second while the tab is visible. **Last 60 seconds**
+shows the rolling minute. **All time** starts with the first recorded event and
+survives application restarts. The stacked bars show tokens recorded each second.
+The share bar and table compare models across the entire recording period.
+Choose an activity to filter the chart, counters and table together.
+
+| Activity | Measurement |
+| --- | --- |
+| Chat | Ollama prompt and generation counts, Alibaba Cloud prompt and completion usage, or the Nanochat classifier input |
+| Playground | Input tokens for each checkpoint tested, counted separately |
+| Training | Non-padding tokens in each completed batch, including repeated examples and the final six checks |
+| Embedding | E5 attention-mask tokens for searches and indexing, excluding cached vectors |
+| Benchmark | Local Ollama calls made by `compare.py`, including warm-up questions |
+
+Chat usage becomes available when the provider returns. Each newly received chat
+answer with usage metadata shows its own input and output counts. Chat input can
+include instructions, conversation history and catalog context. Older replies
+loaded from chat history have no associated usage display. Offline test replies,
+guard rejections and server health checks do not count as chat completions.
+An asterisk flags incomplete provider metadata. Missing counts are never estimated.
+
+Nanochat counts each retained word and the final classification position.
+A classification produces no generated text tokens. Training updates arrive
+in groups about twice per second. A completed run moves to its saved checkpoint
+version. Failed or cancelled runs keep the temporary run label. The dashboard
+combines model-specific token units, so these totals are operational metrics
+and cannot be used as a cloud invoice.
+
+Spring creates `ai_token_usage` on the configured database. Events contain
+identifiers, a timestamp, a model label, activity and counts. The table stores
+no prompts, responses or user identifiers. Totals cover all users of this
+application. The application does not infer historical usage from old reports
+or observe independent API calls outside these integrations.
+
 ### Monitor hardware
 
 The page updates every three seconds while it is visible. The browser tab keeps
-the last 30 readings. Click **Pause** to freeze the chart.
+the last 30 readings. Click **Pause hardware** to freeze the hardware charts. Training continues.
 
 CPU and RAM readings come from the computer that runs Java. RAM usage is total
 memory minus free memory, so it can include cached data. On Linux, the app runs
@@ -184,6 +220,162 @@ Choose a measure to compare the results.
 * **Exact format** shows the percentage of replies that contain only the requested price digits.
 
 Open **Individual samples** to see the response time and length of each reply.
+
+### Dataset Manager
+
+Open **AI Research → Dataset Manager** as an administrator. The application
+creates the MySQL table `training_examples` on startup and seeds an empty
+table with 105 Hungarian questions. Each row contains a dataset version,
+example number, question, intent label and creation time.
+
+Search or filter the examples, edit a question or label, add or remove rows,
+then click **Save new version**. Each version stores a complete copy. Removing
+an example from a draft leaves earlier versions intact. To restore an older
+version, load it and save it as a new version. Reloading the page loses unsaved
+edits. Export a JSONL copy first if another administrator saved changes.
+
+Use **Import or export examples** to append to or replace the draft. Files must
+use UTF-8, one example per line, up to 1 MiB. Supported formats include
+
+* CSV with the header `question,label` and rows like `"Mennyi a lámpa ára?",price`.
+* JSONL with objects like `{"question":"Van még lámpa?","label":"stock"}`.
+* TXT with a question, a tab character and its label.
+
+The classifier accepts 3–512 unique questions with 1–15 words and
+up to 512 characters each. Include at least one example per label (`price`,
+`stock`, `other`). Keep the six evaluation questions separate from training.
+Only import data suitable for permanent storage in the version history.
+
+### Train the Nanochat intent classifier
+
+Open **Training Configuration** and expand **Model architecture** for the
+Transformer settings. Click **Start training** to train from scratch.
+**Reset defaults** restores the original settings. **Use last run settings**
+copies the configuration from the last completed report if available.
+It uses the latest saved dataset, even if the original run used another version.
+
+| Form field | Default | Allowed values |
+| --- | --- | --- |
+| `steps` | 100 | 10–2,000 optimizer updates |
+| `learningRate` | 0.002 | 0.00001–0.01 for AdamW |
+| `batchSize` | 0 | 0–512, with 0 selecting the full dataset |
+| `seed` | 42 | 0–2,147,483,647 |
+| `device` | cuda | cuda or cpu |
+| `precision` | float32 | float32 or bfloat16 on a compatible CUDA GPU |
+| `layers` | 2 | 1–4 |
+| `heads` | 2 | 1, 2, 4 or 8 |
+| `embedding` | 128 | 64, 128 or 256 |
+| `context` | 16 | 8, 12 or 16 positions including the final classification token |
+
+Java snapshots the latest saved MySQL dataset for the [Python worker](research/README.md).
+A batch at least as large as the dataset uses every example. Smaller batches
+use a new random order each pass and keep the final partial batch. For example,
+105 examples with a batch size of 32 take four steps per pass. The chart shows
+the current batch loss, so smaller batches can produce more variation.
+Context 8 keeps the first seven words of each question during training and inference.
+
+The checkpoint and report record the dataset version and settings. Edits during
+a run apply to future runs. The current chat provider stays active. Training
+uses only the selected classifier examples and leaves Qwen unchanged.
+
+Follow the step count, elapsed time, progress and loss curve. Reopening the
+dashboard reconnects to the current job. One job can run per Java instance.
+**Stop training** discards the unfinished run. If the worker fails, check
+`training.log` in the research workspace and the Java log.
+
+### Model Manager
+
+Give each experiment a **Model name** of up to 64 characters. A successful run
+creates a numbered version in `model-versions/vN/` inside the research workspace.
+Each directory holds the weights, metadata and the full training report.
+The loss chart shows the latest run, which may differ from the active model.
+The six synthetic checks help spot errors but do not establish real-world accuracy.
+
+1. Open **Model Manager** and select a version. Review its dataset version,
+   final loss, checks, configuration and disk usage.
+2. Choose **Copy to training form** to reuse its settings with the latest
+   saved dataset. New runs always start from scratch.
+3. Choose **Activate** and **Confirm activation** to install a checkpoint
+   as `intent.pt`. To undo a change, activate an earlier version.
+
+Activation leaves the selected provider unchanged. A managed Nanochat server
+restarts and handles a test question before accepting new chats. If startup
+fails, Java restores the previous file and tries to start it again. Reload open
+Nanochat pages after switching. An external Nanochat listener or a pending
+Nanochat reply blocks activation. Refresh results and retry when the port is
+available or the reply has finished.
+
+At startup Java archives existing `intent.previous.pt` and `intent.pt` files
+once per distinct checksum. Imported versions lack a linked report. Keep
+the workspace private and back up the entire directory. Versions remain on
+disk indefinitely, so monitor free space and use one writer per workspace.
+
+### Model Playground
+
+Open **AI Research → Model Playground** or choose **Try in Playground** in
+Model Manager. Select one saved classifier as **Model A**. Choose another
+version for **Model B**, or select **No comparison** to test just one.
+Enter a Hungarian product question or choose a sample, then click
+**Run comparison** or **Test question**.
+
+The cards show the predicted intent and all three softmax scores. Each model
+uses its own saved vocabulary and context. Unknown words share a single token.
+Words beyond the context limit are omitted. A high score is not an accuracy
+estimate. Check the unknown and omitted word counts when interpreting results.
+
+Java verifies each archived checkpoint and sends the question to a short-lived
+local CPU worker over standard input. The worker uses FP32 and exits after the
+request. It does not contact the selected chat provider, activate weights,
+save a conversation or add training examples. One comparison can run at a time
+per application instance, with a 30-second worker timeout.
+
+### Experiment Tracking
+
+Open **AI Research → Experiment Tracking**. Filter by outcome and choose **Run A**
+and optionally **Run B**. The newest runs appear first. The solid green line
+represents A and the dashed blue line represents B. Both use the same step
+and loss axes. Move the slider to read exact steps. A shorter run ends at its
+last recorded step. Disable **Log scale** to compare absolute differences.
+
+The table shows the dataset and checkpoint versions, configuration, loss,
+elapsed time, parameter count, peak GPU allocation and synthetic check results.
+The six questions are a smoke test. Compare like datasets and batch sizes
+before interpreting loss differences. **Use A settings** or **Use B settings**
+copies the name and settings to the training form. Starting a new run uses the
+latest saved dataset.
+
+The application creates `training_runs` in the configured MySQL database.
+Each finished dashboard worker records one row, including any partial losses
+for failed or cancelled runs. A run stopped by abrupt process termination may
+have no history. The elapsed time includes worker startup and evaluation.
+CPU runs have no GPU measurement. Missing data appears as a dash.
+
+On startup the application imports available archived training reports and the
+latest local `training.json`. Older reports without a run ID are identified by
+their recorded timestamp. Reports without linked checkpoint metadata have no
+model version. The built-in example chart is excluded. Prior runs without a
+saved report cannot be reconstructed.
+
+### Research endpoints
+
+Only ADMIN users can use these endpoints. POST requests require a CSRF token.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/admin/research/tokens` | All-time totals and the last 60 one-second buckets by model and activity |
+| GET | `/admin/research/dataset` | Load the latest snapshot or specify a numeric `version` |
+| POST | `/admin/research/dataset` | Save JSON with the current `version` and an array of `examples` |
+| POST | `/admin/research/models/playground` | Classify JSON such as `{"question":"Van még kamera készleten?","versions":[1,2]}` with 1–2 distinct versions and up to 512 characters |
+| GET | `/admin/research/experiments` | List run summaries, newest first |
+| GET | `/admin/research/experiments/{id}/losses` | Read the recorded step losses for one run UUID |
+| GET | `/admin/research/models` | List versions and the active version number (0 if none) |
+| POST | `/admin/research/models/{version}/activate` | Activate a version with the current version number in `expected` |
+| POST | `/admin/research/training` | Start with `name`, configuration fields and optional expected dataset `version` |
+| GET | `/admin/research/training` | Read the job ID, state, elapsed milliseconds and loss samples |
+| POST | `/admin/research/training/cancel` | Stop the current job by its form field `id` |
+
+Run `mvn -Dtest=TrainingControllerTest -Dtraining.smoke=true test` to check
+BF16 GPU training, CPU training, checkpoint loading and cancellation in a temporary workspace.
 
 ### Review training
 

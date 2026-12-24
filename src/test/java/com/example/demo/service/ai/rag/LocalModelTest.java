@@ -18,7 +18,7 @@ class LocalModelTest {
                         product_id BIGINT, content_hash BINARY(32), embedding BLOB,
                         model_name VARCHAR, revision VARCHAR, dimensions INT)
                     """);
-            try (var index = new ProductVectorIndex(config, null, jdbc)) {
+            try (var index = new ProductVectorIndex(config, null, jdbc, org.mockito.Mockito.mock(com.example.demo.service.TokenUsage.class))) {
                 index.start();
                 assertThat(index.revision()).isNotBlank();
             }

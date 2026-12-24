@@ -26,7 +26,7 @@ class OllamaAIProviderTest {
         var authorization = new AtomicReference<String>();
         var body = new AtomicReference<byte[]>();
         var response = new AtomicReference<>("""
-                {"message":{"role":"assistant","content":"10 USD"},"done":true}
+                {"message":{"role":"assistant","content":"10 USD"},"done":true,"prompt_eval_count":65,"eval_count":4}
                 """);
         server.createContext("/api/chat", exchange -> {
             try (exchange) {
@@ -76,7 +76,8 @@ class OllamaAIProviderTest {
             assertThat(ollama.installedModels()).containsExactly("qwen2.5:1.5b", "qwen2.5:3b");
             assertThat(ollama.select("alias")).isFalse();
             assertThat(ollama.select("qwen2.5:3b")).isTrue();
-            pending.getCompletion("Ár?", products, List.of());
+            assertThat(pending.complete("Ár?", products, List.of()))
+                    .isEqualTo(new AIProvider.Completion("10 USD", "Ollama · qwen2.5:1.5b", 65, 4));
             assertThat(JsonMapper.builder().build().readTree(body.get()).path("model").asString()).isEqualTo("qwen2.5:1.5b");
             provider.getCompletion("Ár?", products, List.of());
             assertThat(JsonMapper.builder().build().readTree(body.get()).path("model").asString()).isEqualTo("qwen2.5:3b");
@@ -94,8 +95,10 @@ class OllamaAIProviderTest {
         try {
             servers.start("ollama");
             var provider = new OllamaAIProvider(System.getProperty("ollama.model", "qwen2.5:3b"), 11434);
-            String answer = provider.getCompletion("Hány USD a Lamp ára? Csak számmal válaszolj.", products, List.of());
-            System.out.println(provider.model() + " -> " + answer);
+            var completion = provider.complete("Hány USD a Lamp ára? Csak számmal válaszolj.", products, List.of());
+            String answer = completion.text();
+            assertThat(completion.input()).isPositive();
+            assertThat(completion.output()).isPositive();
             assertThat(answer).contains("10");
         } finally {
             servers.close();

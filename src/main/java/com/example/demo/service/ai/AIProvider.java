@@ -9,5 +9,11 @@ public interface AIProvider {
     boolean configured();
     String model();
     default String dataNotice() { return "Avoid personal information."; }
-    String getCompletion(String question, List<ProductDto> products, List<Message> history);
+    record Completion(String text, String usageModel, Integer input, Integer output) {}
+
+    Completion complete(String question, List<ProductDto> products, List<Message> history);
+
+    default String getCompletion(String question, List<ProductDto> products, List<Message> history) {
+        return complete(question, products, history).text();
+    }
 }

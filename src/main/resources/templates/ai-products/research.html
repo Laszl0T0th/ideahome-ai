@@ -3,10 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf" th:content="${_csrf.token}">
+    <meta name="csrf-header" th:content="${_csrf.headerName}">
     <title>AI Research Dashboard · IdeaHome</title>
     <link rel="stylesheet" th:href="@{/css/products.css}">
     <link rel="stylesheet" th:href="@{/css/research.css}">
     <script defer th:src="@{/js/header.js}"></script>
+    <script defer th:src="@{/js/dataset.js}"></script>
+    <script defer th:src="@{/js/playground.js}"></script>
+    <script defer th:src="@{/js/experiments.js}"></script>
+    <script defer th:src="@{/js/tokens.js}"></script>
     <script defer th:src="@{/js/research.js}"></script>
 </head>
 <body>
@@ -18,7 +24,7 @@
             <h1>AI Research Dashboard</h1>
             <div class="row meta">
                 <span>Catalog assistant &nbsp; <b th:text="${provider}"></b></span>
-                <div><span id="live">Connecting…</span> <button id="pause">Pause</button></div>
+                <div><span id="live">Connecting…</span> <button id="pause">Pause hardware</button></div>
             </div>
             <p th:text="${serverStatus}"></p>
             <form id="provider-form" class="model-picker" method="post" th:action="@{/admin/research/provider}">
@@ -61,8 +67,251 @@
         </div>
     </section>
     <div class="wrap">
-        <div class="row heading"><h2>Saved experiments</h2><button id="reload">↻ &nbsp; Refresh results</button></div>
+        <section class="panel" id="tokens">
+            <div class="row">
+                <div>
+                    <small>ALL USERS &nbsp; / &nbsp; LOCAL METERING</small>
+                    <h2>Token usage</h2>
+                </div>
+                <div class="row">
+                    <span id="token-live">Connecting…</span>
+                    <select id="token-filter" aria-label="Filter token usage by activity">
+                        <option value="">All activities</option>
+                        <option>Chat</option><option>Playground</option><option>Training</option>
+                        <option>Embedding</option><option>Benchmark</option>
+                    </select>
+                </div>
+            </div>
+            <div hidden id="token-models">
+                <span th:each="name : ${usageModels}" th:text="${name}"></span>
+            </div>
+            <div class="token-numbers">
+                <div>Last 60 seconds<strong id="token-minute">—</strong></div>
+                <div>All time<strong id="token-total">—</strong></div>
+                <div>Input · all time<strong id="token-input">—</strong></div>
+                <div>Output · all time<strong id="token-output">—</strong></div>
+            </div>
+            <div class="row token-caption">
+                <b>Tokens per second</b><span>Recorded activity · last minute</span>
+            </div>
+            <div id="token-plot">
+                <svg viewBox="0 0 960 158" role="img" aria-label="Tokens recorded per second by model over the last minute"></svg>
+                <span id="token-empty" hidden>No tokens recorded in the last minute</span>
+            </div>
+            <div class="row token-caption"><b>All-time share by model</b><span id="token-share-count"></span></div>
+            <div id="token-share" aria-hidden="true"></div>
+            <div class="token-scroll">
+                <table aria-label="Token usage by model">
+                    <thead><tr><th>Model</th><th>Last 60s</th><th>Input</th><th>Output</th><th>All time</th></tr></thead>
+                    <tbody id="token-rows"></tbody>
+                </table>
+            </div>
+            <p id="token-warning" role="status" hidden></p>
+            <p>Updates every second. Chat counts arrive with the response. Training counts are grouped by batch. Totals start when tracking begins. Local tokens are included and do not imply a cloud charge.</p>
+        </section>
+        <div class="row heading"><h2>Experiments</h2><button id="reload">↻ &nbsp; Refresh results</button></div>
+        <details class="panel" id="dataset">
+            <summary>Dataset Manager <span id="dataset-summary">Loading…</span></summary>
+            <p>Each save creates a new MySQL version. Training uses the latest saved version at the start of a run. Older versions stay available.</p>
+            <fieldset id="editor" disabled>
+                <div class="row">
+                    <label>Load version <select id="versions"></select></label>
+                    <input type="search" id="search-data" placeholder="Search questions…" aria-label="Search questions">
+                    <select id="filter-data" aria-label="Filter by label">
+                        <option value="">All labels</option><option>price</option><option>stock</option><option>other</option>
+                    </select>
+                    <button id="add-data">+ Add question</button>
+                </div>
+                <p id="distribution"></p>
+                <div id="examples-list"></div>
+                <div class="row">
+                    <button id="prev-data">Previous</button><span id="page-data"></span><button id="next-data">Next</button>
+                </div>
+                <details>
+                    <summary>Import or export examples</summary>
+                    <p>Use UTF-8, one example per line, up to 1 MiB. CSV header <code>question,label</code> · JSONL <code>{"question":"Mennyibe kerül?","label":"price"}</code> · TXT question and label separated by a tab.</p>
+                    <div class="row">
+                        <input id="file-data" type="file" accept=".csv,.jsonl,.txt" aria-label="Dataset file">
+                        <select id="mode-data" aria-label="Import mode"><option value="append">Append to draft</option><option value="replace">Replace draft</option></select>
+                        <button id="import-data">Import into draft</button><button id="export-data">Export JSONL</button>
+                    </div>
+                </details>
+                <p>Use 3–512 unique questions, up to 15 words and 512 characters each. Include all three labels. Only save text suitable for retention in version history.</p>
+                <div class="row">
+                    <button id="reset-data">Reload latest</button>
+                    <button id="save-data" disabled>Save new version</button>
+                </div>
+            </fieldset>
+            <p role="status" id="data-message"></p>
+        </details>
+        <details class="panel" id="manager">
+            <summary>Model Manager <span id="active-model">Loading…</span></summary>
+            <p>Choose a saved classifier to inspect its settings or restore it. Activation affects all Nanochat users. Other providers stay selected.</p>
+            <div class="row">
+                <select id="versions-model" aria-label="Saved Nanochat checkpoints" disabled></select>
+                <button id="activate-model" disabled>Activate</button>
+            </div>
+            <div id="confirm-model" hidden>
+                <p id="confirm-question"></p>
+                <div class="row">
+                    <button id="cancel-model">Cancel</button>
+                    <button id="confirm-activate">Confirm activation</button>
+                </div>
+            </div>
+            <p id="model-info"></p>
+            <p id="model-settings" hidden></p>
+            <button id="try-model" disabled>Try in Playground</button>
+            <button id="copy-settings" hidden>Copy to training form</button>
+            <p id="model-status" role="status"></p>
+        </details>
+        <details class="panel" id="playground">
+            <summary>Model Playground <span>Test a question · Compare versions</span></summary>
+            <p>Classify a Hungarian product question locally on the CPU. Testing leaves your chat provider, active checkpoint and dataset unchanged.</p>
+            <form id="play-form">
+                <fieldset id="play-fields" disabled>
+                    <div class="play-grid">
+                        <label>Model A<select id="play-a" required></select></label>
+                        <label>Model B · optional<select id="play-b"></select></label>
+                    </div>
+                    <label for="play-text">Question</label>
+                    <div class="row">
+                        <input id="play-text" maxlength="512" autocomplete="off" lang="hu" placeholder="Mi a lámpa ára?" required>
+                        <button id="play-run">Run comparison</button>
+                    </div>
+                    <div class="row" id="play-samples" lang="hu">
+                        <button type="button">Mi a lámpa ára?</button>
+                        <button type="button">Van még kamera készleten?</button>
+                        <button type="button">Milyen színű a kapcsoló?</button>
+                    </div>
+                </fieldset>
+            </form>
+            <p id="play-status" role="status">Loading saved versions…</p>
+            <div id="play-results" class="play-grid"></div>
+            <p>Scores are softmax probabilities for the three intents. A high score can still be wrong, especially when the model encounters unfamiliar words.</p>
+        </details>
+        <details class="panel" id="experiments-history">
+            <summary>Experiment Tracking <span id="run-count">Loading history…</span></summary>
+            <div class="row history-tools">
+                <label>Show
+                    <select id="history-filter">
+                        <option value="">All runs</option><option>Completed</option><option>Cancelled</option><option>Failed</option>
+                    </select>
+                </label>
+                <button id="reload-history">Refresh history</button>
+            </div>
+            <p id="history-notice" role="status"></p>
+            <div id="run-comparison" hidden>
+                <div class="play-grid">
+                    <label>Run A<select id="run-a"></select></label>
+                    <label>Run B · optional<select id="run-b"></select></label>
+                </div>
+                <div id="history-chart" hidden>
+                    <div class="row history-tools">
+                        <strong>Training loss by step</strong>
+                        <label><input type="checkbox" id="history-log" checked> Log scale</label>
+                    </div>
+                    <svg id="loss-overlay" viewBox="0 0 760 210" role="img" aria-label="Training loss of selected runs on shared axes"></svg>
+                    <input id="history-step" type="range" min="1" aria-label="Inspect training step">
+                    <div class="row history-tools">
+                        <output id="history-position" for="history-step"></output>
+                        <b id="loss-a"></b><b id="loss-b"></b>
+                    </div>
+                </div>
+                <p id="history-warning"></p>
+                <table id="history-metrics" aria-label="Experiment metrics and training configuration">
+                    <thead><tr><th>Metric</th><th>Run A</th><th>Run B</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+                <div class="row history-tools">
+                    <button id="reuse-a">Use A settings</button>
+                    <button id="reuse-b">Use B settings</button>
+                </div>
+                <p>Checks use six synthetic questions. Batch size and dataset changes affect loss. GPU memory is the peak allocated by PyTorch. A dash means no measurement is available.</p>
+            </div>
+        </details>
         <p id="error" role="alert" hidden>Results unavailable. Check the local reports and refresh.</p>
+        <div class="experiments">
+            <section class="panel" id="trainer">
+                <small>NANOCHAT &nbsp; / &nbsp; ADAMW</small>
+                <div class="row"><h2>Train the intent classifier</h2><strong id="job-state" role="status">Connecting</strong></div>
+                <p>Train from scratch on <strong id="saved-data">the latest saved dataset</strong>.</p>
+                <form id="job-form">
+                    <fieldset id="training-config">
+                        <legend>Training Configuration</legend>
+                        <label class="model-name">Model name
+                            <input name="name" value="Hungarian intent" maxlength="64" pattern=".*\S.*" required>
+                        </label>
+                        <div class="config-grid">
+                            <label>Steps
+                                <input name="steps" id="steps" type="number" min="10" max="2000" value="100" required>
+                            </label>
+                            <label>Learning rate
+                                <input name="learningRate" type="number" min="0.00001" max="0.01" step="any" value="0.002" required>
+                            </label>
+                            <label>Batch size
+                                <input name="batchSize" type="number" min="0" max="512" value="0" required>
+                            </label>
+                            <label>Random seed
+                                <input name="seed" type="number" min="0" max="2147483647" value="42" required>
+                            </label>
+                            <label>Device
+                                <select name="device"><option value="cuda">GPU · CUDA</option><option value="cpu">CPU</option></select>
+                            </label>
+                            <label>Precision
+                                <select name="precision"><option value="float32">FP32</option><option value="bfloat16">BF16</option></select>
+                            </label>
+                        </div>
+                        <p id="batch-info">Batch size 0 uses all saved examples at each step.</p>
+                        <details id="architecture">
+                            <summary>Model architecture</summary>
+                            <div class="config-grid">
+                                <label>Transformer layers
+                                    <select name="layers"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
+                                </label>
+                                <label>Attention heads
+                                    <select name="heads"><option>1</option><option selected>2</option><option>4</option><option>8</option></select>
+                                </label>
+                                <label>Embedding size
+                                    <select name="embedding"><option>64</option><option selected>128</option><option>256</option></select>
+                                </label>
+                                <label>Context length
+                                    <select name="context"><option>8</option><option>12</option><option selected>16</option></select>
+                                </label>
+                            </div>
+                            <p id="context-info"></p>
+                        </details>
+                        <div class="row">
+                            <button type="reset">Reset defaults</button>
+                            <button type="button" id="reuse-config" hidden>Use last run settings</button>
+                        </div>
+                    </fieldset>
+                    <button id="start-job" disabled>Start training</button>
+                    <button type="button" id="stop-job" hidden>Stop training</button>
+                </form>
+                <div class="row" id="job-summary"><span id="job-counter">Ready</span><span id="job-time"></span></div>
+                <progress id="job-progress" aria-label="Training progress" max="100" value="0"></progress>
+                <p id="job-message" role="status"></p>
+                <p id="job-error" role="alert" hidden></p>
+                <p class="save-note">Each completed run saves a new version. Use Model Manager to activate it. Training leaves the active model unchanged.</p>
+            </section>
+            <section class="panel" id="training">
+                <small>NANOCHAT &nbsp; / &nbsp; HUNGARIAN INTENT</small>
+                <h2>Training loss</h2>
+                <div class="source">Loading…</div>
+                <div id="trainBody" hidden>
+                    <div class="row chartTop"><output id="value" for="step"></output>
+                        <label><input type="checkbox" id="log" checked> Log scale</label></div>
+                    <svg id="curve" role="img" aria-label="Cross-entropy loss over training steps" viewBox="0 0 440 148">
+                        <g id="ticks"></g><polyline/><line id="cursor"/><circle r="5"/>
+                    </svg>
+                    <input id="step" type="range" aria-label="Training step" min="0">
+                    <p id="run-settings" hidden></p>
+                    <div class="row facts"><span>Parameters<b id="params"></b></span>
+                        <span>Examples<b id="examples"></b></span><span>Checks<b id="checks"></b></span>
+                        <span>Peak GPU<b id="peak"></b></span></div>
+                </div>
+            </section>
+        </div>
         <div class="experiments">
             <section class="panel" id="comparison">
                 <small>OLLAMA &nbsp; / &nbsp; QWEN 2.5</small>
@@ -81,29 +330,13 @@
                     </details>
                 </div>
             </section>
-            <section class="panel" id="training">
-                <small>NANOCHAT &nbsp; / &nbsp; HUNGARIAN INTENT</small>
-                <h2>Training loss</h2>
-                <div class="source">Loading…</div>
-                <div id="trainBody" hidden>
-                    <div class="row chartTop"><output id="value" for="step"></output>
-                        <label><input type="checkbox" id="log" checked> Log scale</label></div>
-                    <svg id="curve" role="img" aria-label="Cross-entropy loss over training steps" viewBox="0 0 440 148">
-                        <g id="ticks"></g><polyline/><line id="cursor"/><circle r="5"/>
-                    </svg>
-                    <input id="step" type="range" aria-label="Training step" min="0">
-                    <div class="row facts"><span>Parameters<b id="params"></b></span>
-                        <span>Examples<b id="examples"></b></span><span>Checks<b id="checks"></b></span>
-                        <span>Peak GPU<b id="peak"></b></span></div>
-                </div>
-            </section>
+            <details class="panel guide" open><summary>Experiment guide</summary>
+                <p>Start training above to follow the loss curve live. You can leave this page and come back during a run. Stop training discards the unfinished weights.</p>
+                <p>To repeat the Qwen comparison, select Ollama, run this command from ai-research and refresh results.</p>
+                <pre>.venv/bin/python compare.py</pre>
+                <p>The comparison uses short Hungarian price questions after one warm-up. The six classifier checks use synthetic questions. They do not estimate accuracy on real traffic.</p>
+            </details>
         </div>
-        <details class="panel guide"><summary>How to repeat the experiments</summary>
-            <p>From the ai-research directory, run either command and refresh results. Select Ollama above for comparison. Training replaces intent.pt. Switch away from Nanochat and back to reload it.</p>
-            <pre>.venv/bin/python compare.py
-NANOCHAT_DTYPE=float32 .venv/bin/python intent.py train</pre>
-            <p>The comparison uses short Hungarian price questions after one warm-up. The six classifier checks use synthetic questions. They do not estimate accuracy on real traffic.</p>
-        </details>
     </div>
 </main>
 </body></html>

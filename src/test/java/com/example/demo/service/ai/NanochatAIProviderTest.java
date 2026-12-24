@@ -29,7 +29,10 @@ class NanochatAIProviderTest {
             servers.start("nanochat");
             var provider = new NanochatAIProvider();
             var products = List.of(new ProductDto(1, "Monitor", "", BigDecimal.TEN, "Display", 3, ""));
-            assertThat(provider.getCompletion("Mi a monitor ára?", products, List.of())).isEqualTo("Monitor — 10 USD");
+            var result = provider.complete("Mi a monitor ára?", products, List.of());
+            assertThat(result.text()).isEqualTo("Monitor — 10 USD");
+            assertThat(result.input()).isEqualTo(5);
+            assertThat(result.output()).isZero();
             assertThat(provider.getCompletion("Van még monitor készleten?", products, List.of())).isEqualTo("Monitor — 3 db");
         } finally {
             servers.close();

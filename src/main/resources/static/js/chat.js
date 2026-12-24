@@ -10,7 +10,7 @@
     const {api, catalog, scope} = document.querySelector('#assistant').dataset;
     let loaded = false;
 
-    function bubble(role, text, products = []) {
+    function bubble(role, text, products = [], usage) {
         const node = document.createElement('div');
         node.className = role === 'user' ? 'sent' : 'received';
         node.textContent = text;
@@ -19,6 +19,11 @@
             link.href = catalog + '/' + product.id;
             link.textContent = product.name + ' · $' + Number(product.price).toFixed(2);
             node.append(link);
+        }
+        if (usage && (usage.inputTokens != null || usage.outputTokens != null)) {
+            const note = document.createElement('small');
+            note.textContent = 'Tokens · ' + (usage.inputTokens ?? '—') + ' in · ' + (usage.outputTokens ?? '—') + ' out';
+            node.append(note);
         }
         messages.append(node);
         messages.scrollTop = messages.scrollHeight;
@@ -110,7 +115,7 @@
         run('Thinking…', async () => {
             const answer = await request('POST', message);
             if (answer.model) document.getElementById('chat-model').textContent = answer.model;
-            bubble('assistant', answer.message, answer.products);
+            bubble('assistant', answer.message, answer.products, answer);
         });
     };
 })();

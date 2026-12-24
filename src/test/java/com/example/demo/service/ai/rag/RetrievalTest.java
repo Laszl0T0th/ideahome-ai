@@ -75,7 +75,7 @@ class RetrievalTest {
         try (var source = new SingleConnectionDataSource("jdbc:h2:mem:", true);
              var models = mockConstruction(LocalModel.class)) {
             var jdbc = new JdbcTemplate(source);
-            try (var index = new ProductVectorIndex(new RagProperties(), null, jdbc)) {
+            try (var index = new ProductVectorIndex(new RagProperties(), null, jdbc, org.mockito.Mockito.mock(com.example.demo.service.TokenUsage.class))) {
                 index.reload();
                 assertThat(models.constructed()).isEmpty();
 
@@ -94,7 +94,7 @@ class RetrievalTest {
     void missingModelFallsBackWithoutDatabase() throws Exception {
         var config = new RagProperties();
         config.setDirectory(Path.of("missing-model"));
-        try (var index = new ProductVectorIndex(config, null, mock(JdbcTemplate.class))) {
+        try (var index = new ProductVectorIndex(config, null, mock(JdbcTemplate.class), org.mockito.Mockito.mock(com.example.demo.service.TokenUsage.class))) {
             index.reload();
             assertThat(search.find("lámpák", catalog, List.of(), index::scores))
                     .isEqualTo(search.find("lámpák", catalog, List.of())).hasSize(2);

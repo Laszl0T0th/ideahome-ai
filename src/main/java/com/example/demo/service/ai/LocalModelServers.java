@@ -46,6 +46,11 @@ final class LocalModelServers {
         }
     }
 
+    synchronized boolean externalNanochat() {
+        var process = owned.get("nanochat");
+        return (process == null || !process.isAlive()) && listening(port("nanochat"));
+    }
+
     synchronized String status(String id) {
         int port = port(id);
         if (port == 0) return "No local server required";
