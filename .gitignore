@@ -35,3 +35,7 @@ application-secret.properties
 Thumbs.db
 # Local embedding artifacts
 /models/
+
+# Local confidential audit documents
+/docs/audit/
+/docs/audit-*/
