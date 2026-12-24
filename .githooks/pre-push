@@ -1,0 +1,25 @@
+#!/bin/sh
+
+while read -r local_ref local_oid remote_ref remote_oid
+do
+    case "$local_oid" in
+        *[!0]*) ;;
+        *) continue ;;
+    esac
+
+    if ! audit_history=$(git log --full-history --format=%H "$local_oid" -- \
+        ':(top)docs/audit/' \
+        ':(top,glob)docs/audit-*/**')
+    then
+        echo "ERROR: Audit history check failed."
+        exit 1
+    fi
+
+    if [ -n "$audit_history" ]; then
+        echo "ERROR: Confidential audit files found in Git history."
+        echo "Push blocked."
+        exit 1
+    fi
+done
+
+exit 0
