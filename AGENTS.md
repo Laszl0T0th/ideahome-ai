@@ -40,3 +40,16 @@
 - Keep the pre-commit and pre-push hooks in .githooks/.
 - Ensure security hooks are installed and active before committing or pushing.
 - Verify hook protection after cloning the repository.
+
+## Developer Environment Privacy
+- Never publish, commit or push private developer machine information.
+- Never disclose CPU, GPU, RAM, motherboard or storage device details.
+- Never disclose hardware models, serial numbers or device identifiers.
+- Never disclose hostnames, usernames, IP addresses or MAC addresses.
+- Never disclose personal filesystem paths or local system configurations.
+- Never publish installed software inventories or private environment variables.
+- Never include private machine information in README files, documentation, logs, test reports, benchmarks, screenshots or commit messages.
+- Use hardware and system information only locally when necessary for development.
+- Use generic or anonymized system specifications in public documentation.
+- Review all generated files for private machine information before committing or pushing.
+- Never send private machine information to external services without explicit user approval.
